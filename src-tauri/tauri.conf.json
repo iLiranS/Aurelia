@@ -26,7 +26,10 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/backgrounds/**"]
+        "scope": [
+          "$APPDATA/backgrounds/**",
+          "$APPDATA/backgrounds/.thumbs/**"
+        ]
       }
     }
   },

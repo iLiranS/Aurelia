@@ -119,6 +119,8 @@ export const App: React.FC = () => {
     let unlistenMidiLiveFn: (() => void) | undefined;
     let unlistenMidiDevicesFn: (() => void) | undefined;
     let unlistenMidiDisconnectedFn: (() => void) | undefined;
+    let unlistenThumbsReadyFn: (() => void) | undefined;
+    let thumbsRefreshTimer: number | undefined;
 
     let cancelled = false;
     let libraryRefreshSeq = 0;
@@ -158,6 +160,23 @@ export const App: React.FC = () => {
         }
 
         // Discover custom background images from $APPDATA/backgrounds/
+        const unlistenThumbsReady = await listen("backgrounds:thumbs-ready", () => {
+          if (thumbsRefreshTimer !== undefined) {
+            window.clearTimeout(thumbsRefreshTimer);
+          }
+          thumbsRefreshTimer = window.setTimeout(() => {
+            thumbsRefreshTimer = undefined;
+            if (!cancelled) {
+              void useBackgroundStore.getState().refresh();
+            }
+          }, 120);
+        });
+        if (cancelled) {
+          unlistenThumbsReady();
+          return;
+        }
+        unlistenThumbsReadyFn = unlistenThumbsReady;
+
         void useBackgroundStore.getState().refresh();
 
         // Hydrate saved custom shortcuts from SQLite
@@ -318,6 +337,9 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      if (thumbsRefreshTimer !== undefined) {
+        window.clearTimeout(thumbsRefreshTimer);
+      }
       if (unlistenFolderFn) unlistenFolderFn();
       if (unlistenClockFn) unlistenClockFn();
       if (unlistenStudyWaitFn) unlistenStudyWaitFn();
@@ -326,6 +348,7 @@ export const App: React.FC = () => {
       if (unlistenMidiLiveFn) unlistenMidiLiveFn();
       if (unlistenMidiDevicesFn) unlistenMidiDevicesFn();
       if (unlistenMidiDisconnectedFn) unlistenMidiDisconnectedFn();
+      if (unlistenThumbsReadyFn) unlistenThumbsReadyFn();
     };
   }, [setRootFolder, setSongs, setIsPlaying, setDisplayTimeSec]);
 

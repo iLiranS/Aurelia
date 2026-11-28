@@ -1,6 +1,5 @@
 import React, { useEffect } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { FolderOpen, ImagePlus, RefreshCw, Trash2 } from "lucide-react";
+import { FolderOpen, ImageOff, ImagePlus, RefreshCw, Trash2 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { openBackgroundsFolder } from "@/services/tauriApi";
@@ -48,6 +47,7 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
   const refresh = useBackgroundStore((s) => s.refresh);
   const importImage = useBackgroundStore((s) => s.importImage);
   const deleteImage = useBackgroundStore((s) => s.deleteImage);
+  const getImageThumbUrl = useBackgroundStore((s) => s.getImageThumbUrl);
 
   const leftHandColor = useThemeStore((s) => s.leftHandColor);
   const rightHandColor = useThemeStore((s) => s.rightHandColor);
@@ -199,9 +199,10 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
               Drop images in the Backgrounds folder or click Upload
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+            <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-0.5">
               {images.map((img) => {
                 const selected = value.imageFile === img.filename;
+                const thumbUrl = getImageThumbUrl(img);
                 return (
                   <div
                     key={img.filename}
@@ -219,16 +220,25 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
                     title={img.filename}
                     className={`group relative aspect-[16/10] rounded-lg overflow-hidden bg-black/50 border cursor-pointer transition-all ${
                       selected
-                        ? "ring-1 ring-primary border-primary/70"
+                        ? "border-primary ring-1 ring-primary/80"
                         : "border-white/[0.08] hover:border-white/25"
                     }`}
                   >
-                    <img
-                      src={convertFileSrc(img.path)}
-                      alt={img.filename}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
+                    {thumbUrl !== null ? (
+                      <img
+                        src={thumbUrl}
+                        alt={img.filename}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : img.thumbFailed ? (
+                      <div className="w-full h-full bg-white/[0.04] flex items-center justify-center text-zinc-500">
+                        <ImageOff className="w-4 h-4" />
+                      </div>
+                    ) : (
+                      <div className="w-full h-full bg-white/[0.05] animate-pulse" />
+                    )}
                     <button
                       type="button"
                       onClick={(e) => handleDelete(e, img.filename)}
@@ -277,14 +287,14 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
                   Filter Strength
                 </span>
                 <span className="text-[10.5px] font-mono tabular-nums text-zinc-300">
-                  {Math.round(value.filterStrength * 100)}%
+                  {Math.round(Math.max(0.15, value.filterStrength) * 100)}%
                 </span>
               </div>
               <Slider
-                min={0}
+                min={0.15}
                 max={1}
                 step={0.05}
-                value={[value.filterStrength]}
+                value={[Math.max(0.15, value.filterStrength)]}
                 onValueChange={([filterStrength]) =>
                   onChange({ ...value, filterStrength })
                 }

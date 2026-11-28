@@ -29,3 +29,4 @@ crossbeam-channel = "0.5"
 midir = "0.10"
 hound = "3.5"
 mp3lame-encoder = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

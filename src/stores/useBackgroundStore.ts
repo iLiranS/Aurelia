@@ -15,22 +15,30 @@ interface BackgroundStoreState {
   refresh: () => Promise<void>;
   importImage: () => Promise<BackgroundImageInfo | null>;
   deleteImage: (filename: string) => Promise<void>;
+  getImageThumbUrl: (img: BackgroundImageInfo) => string | null;
   getImageAssetUrl: (filename: string | null) => string | null;
 }
+
+let refreshSeq = 0;
 
 export const useBackgroundStore = create<BackgroundStoreState>((set, get) => ({
   images: [],
   isLoading: false,
 
   refresh: async () => {
+    const seq = ++refreshSeq;
     set({ isLoading: true });
     try {
       const images = await listBackgrounds();
-      set({ images });
+      if (seq === refreshSeq) {
+        set({ images });
+      }
     } catch (err) {
       console.warn("Failed to list backgrounds:", err);
     } finally {
-      set({ isLoading: false });
+      if (seq === refreshSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 
@@ -52,10 +60,15 @@ export const useBackgroundStore = create<BackgroundStoreState>((set, get) => ({
     }));
   },
 
+  getImageThumbUrl: (img: BackgroundImageInfo) => {
+    if (!img.thumbPath) return null;
+    return `${convertFileSrc(img.thumbPath)}?v=${img.modifiedMs}`;
+  },
+
   getImageAssetUrl: (filename: string | null) => {
     if (!filename) return null;
     const match = get().images.find((img) => img.filename === filename);
     if (!match) return null;
-    return convertFileSrc(match.path);
+    return `${convertFileSrc(match.path)}?v=${match.modifiedMs}`;
   },
 }));

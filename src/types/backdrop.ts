@@ -22,6 +22,8 @@ export interface StageBackdropConfig {
 export interface BackgroundImageInfo {
   filename: string;
   path: string;
+  thumbPath: string | null;
+  thumbFailed: boolean;
   sizeBytes: number;
   modifiedMs: number;
 }
@@ -57,7 +59,7 @@ export function clampBackdropDim(raw: number): number {
 
 export function clampFilterStrength(raw: number): number {
   if (!Number.isFinite(raw)) return DEFAULT_STAGE_BACKDROP.filterStrength;
-  return Math.max(0.0, Math.min(1.0, raw));
+  return Math.max(0.15, Math.min(1.0, raw));
 }
 
 export function normalizeBackdropConfig(
