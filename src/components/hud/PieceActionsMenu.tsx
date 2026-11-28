@@ -216,6 +216,20 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
     }
   };
 
+  const openBackgroundDialogRef = useRef(openBackgroundDialog);
+  openBackgroundDialogRef.current = openBackgroundDialog;
+
+  useEffect(() => {
+    if (!isActiveSong) return;
+    const onOpenPieceBg = () => {
+      void openBackgroundDialogRef.current();
+    };
+    window.addEventListener("aurelia:open-piece-background", onOpenPieceBg);
+    return () => {
+      window.removeEventListener("aurelia:open-piece-background", onOpenPieceBg);
+    };
+  }, [isActiveSong]);
+
   const handleExportAudio = async (format: "mp3" | "wav") => {
     if (exportingFormat !== null) return;
     setMenuOpen(false);

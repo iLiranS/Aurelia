@@ -43,6 +43,8 @@ import {
 } from "@/engine/qwertyLayout";
 import { useSoundStore } from "@/stores/useSoundStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
+import { useViewStore } from "@/stores/useViewStore";
+import { parseBackdropConfig } from "@/types/backdrop";
 
 type SettingsTab = "graphics" | "sound" | "practice";
 
@@ -127,7 +129,17 @@ export const AppearancePopover: React.FC = () => {
 
   const rootFolder = useLibraryStore((s) => s.rootFolder);
   const selectFolder = useLibraryStore((s) => s.selectFolder);
+  const activeSong = useLibraryStore((s) => s.activeSong);
+  const activeSongBackgroundJson = useLibraryStore(
+    (s) => s.activeSongSettings?.backgroundJson
+  );
+  const viewMode = useViewStore((s) => s.viewMode);
+  const hasCustomPieceBackdrop =
+    viewMode === "song" &&
+    activeSong !== null &&
+    parseBackdropConfig(activeSongBackgroundJson) !== null;
 
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("graphics");
   const [isSliderHovered, setIsSliderHovered] = useState(false);
   const [isSliderDragging, setIsSliderDragging] = useState(false);
@@ -167,7 +179,7 @@ export const AppearancePopover: React.FC = () => {
 
   return (
     <>
-    <Popover>
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -370,6 +382,25 @@ export const AppearancePopover: React.FC = () => {
               <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
                 Stage Backdrop
               </span>
+              {hasCustomPieceBackdrop && (
+                <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-2 flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] leading-snug text-amber-200/90">
+                    Overridden by this piece&apos;s custom backdrop.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPopoverOpen(false);
+                      window.dispatchEvent(
+                        new CustomEvent("aurelia:open-piece-background")
+                      );
+                    }}
+                    className="shrink-0 h-6 px-2 rounded-md liquid-glass-btn text-[10.5px] font-medium text-amber-200 hover:text-white cursor-pointer transition-all"
+                  >
+                    Edit Piece
+                  </button>
+                </div>
+              )}
               <BackgroundPicker
                 value={globalBackdrop}
                 onChange={(next) => setGlobalBackdrop(next)}
