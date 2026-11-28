@@ -6,6 +6,7 @@ import { usePlaybackStore } from "@/stores/usePlaybackStore";
 import { playbackClock } from "@/engine/playbackClock";
 import { freeplayNotes } from "@/engine/freeplayNotes";
 import { getKeyByMidi, getNoteBaseName, resolveNoteHand } from "@/engine/pianoLayout";
+import { getQwertyLabelForMidi } from "@/engine/qwertyLayout";
 import { getCachedMelodyMask } from "@/engine/melodyFilter";
 import type { MidiNote } from "@/types/midi";
 
@@ -65,7 +66,8 @@ const NoteLabelsCanvas: React.FC = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      const { lookaheadSec, noteNaming } = useThemeStore.getState();
+      const { lookaheadSec, noteNaming, qwertyPlayEnabled, qwertyBaseMidi } =
+        useThemeStore.getState();
       const pixelsPerSec = 82 / Math.max(0.5, lookaheadSec);
 
       ctx.textAlign = "center";
@@ -156,6 +158,30 @@ const NoteLabelsCanvas: React.FC = () => {
             setFont(`700 ${sharpSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`);
             ctx.strokeText("#", barX + sharpOffsetX, textY + sharpOffsetY);
             ctx.fillText("#", barX + sharpOffsetX, textY + sharpOffsetY);
+          }
+        }
+
+        if (qwertyPlayEnabled) {
+          const qwertyKey = getQwertyLabelForMidi(midi, qwertyBaseMidi);
+          if (qwertyKey && barH >= 32 && barW >= 13) {
+            const keyY = textY - 12.5;
+            if (keyY >= barTopPx + 7 && keyY >= 10) {
+              const pillW = Math.min(barW - 2, 12);
+              const pillH = 11;
+              const pillX = barX - pillW * 0.5;
+              const pillY = keyY - pillH * 0.5;
+
+              ctx.fillStyle = `rgba(9, 9, 11, ${(0.45 * topFade).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.roundRect(pillX, pillY, pillW, pillH, 2.5);
+              ctx.fill();
+
+              setFont(
+                "700 8px ui-monospace, SFMono-Regular, Menlo, monospace"
+              );
+              ctx.fillStyle = `rgba(255, 255, 255, ${baseAlpha.toFixed(3)})`;
+              ctx.fillText(qwertyKey, barX, keyY + 0.25);
+            }
           }
         }
       };

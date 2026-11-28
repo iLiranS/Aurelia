@@ -9,6 +9,7 @@ import {
   Volume2,
   Flame,
   Plus,
+  Minus,
   Loader2,
   ChevronDown,
   FolderOpen,
@@ -33,6 +34,11 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { useThemeStore, THEME_PRESETS, type VfxPreset } from "@/stores/useThemeStore";
+import {
+  QWERTY_MIN_BASE_MIDI,
+  QWERTY_MAX_BASE_MIDI,
+  formatQwertyRange,
+} from "@/engine/qwertyLayout";
 import { useSoundStore } from "@/stores/useSoundStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 
@@ -95,6 +101,8 @@ export const AppearancePopover: React.FC = () => {
   const setNoteHighlightEnabled = useThemeStore((s) => s.setNoteHighlightEnabled);
   const qwertyPlayEnabled = useThemeStore((s) => s.qwertyPlayEnabled);
   const setQwertyPlayEnabled = useThemeStore((s) => s.setQwertyPlayEnabled);
+  const qwertyBaseMidi = useThemeStore((s) => s.qwertyBaseMidi);
+  const shiftQwertyOctave = useThemeStore((s) => s.shiftQwertyOctave);
   const previewStartMode = useThemeStore((s) => s.previewStartMode);
   const setPreviewStartMode = useThemeStore((s) => s.setPreviewStartMode);
   const previewAudioEnabled = useThemeStore((s) => s.previewAudioEnabled);
@@ -642,6 +650,42 @@ export const AppearancePopover: React.FC = () => {
                   onCheckedChange={setQwertyPlayEnabled}
                 />
               </div>
+
+              {qwertyPlayEnabled && (
+                <div className="flex items-center justify-between pl-5 pt-0.5">
+                  <span className="text-[11px] text-zinc-400">QWERTY Range</span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div className="flex items-center gap-1 p-0.5 rounded-lg liquid-glass-segment">
+                        <button
+                          type="button"
+                          onClick={() => shiftQwertyOctave(-1)}
+                          disabled={qwertyBaseMidi <= QWERTY_MIN_BASE_MIDI}
+                          aria-label="Shift QWERTY octave down"
+                          className="w-5 h-5 rounded-md flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="px-1.5 font-mono text-[10.5px] font-semibold tabular-nums text-zinc-200 select-none">
+                          {formatQwertyRange(qwertyBaseMidi)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => shiftQwertyOctave(1)}
+                          disabled={qwertyBaseMidi >= QWERTY_MAX_BASE_MIDI}
+                          aria-label="Shift QWERTY octave up"
+                          className="w-5 h-5 rounded-md flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">
+                      <span>Shift octave (Alt+[ / Alt+])</span>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
             </div>
 
             <Separator className="bg-white/[0.08]" />

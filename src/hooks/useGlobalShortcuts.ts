@@ -19,35 +19,14 @@ import {
   audioStopPreview,
 } from "@/services/tauriApi";
 import { useViewStore } from "@/stores/useViewStore";
-import { showVolumeToast } from "@/components/ui/toast";
-
-const QWERTY_PIANO_CODES = [
-  "KeyZ",
-  "KeyS",
-  "KeyX",
-  "KeyD",
-  "KeyC",
-  "KeyV",
-  "KeyG",
-  "KeyB",
-  "KeyH",
-  "KeyN",
-  "KeyJ",
-  "KeyM",
-  "KeyQ",
-  "Digit2",
-  "KeyW",
-  "Digit3",
-  "KeyE",
-  "KeyR",
-  "Digit5",
-  "KeyT",
-  "Digit6",
-  "KeyY",
-  "Digit7",
-  "KeyU",
-  "KeyI",
-];
+import {
+  showVolumeToast,
+  showQwertyOctaveToast,
+} from "@/components/ui/toast";
+import {
+  QWERTY_KEY_CODE_SET,
+  formatQwertyRange,
+} from "@/engine/qwertyLayout";
 
 async function adjustGlobalVolume(delta: number, viewMode: string): Promise<void> {
   const playback = usePlaybackStore.getState();
@@ -238,7 +217,8 @@ export function useGlobalShortcuts(): void {
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        QWERTY_PIANO_CODES.includes(e.code)
+        !e.shiftKey &&
+        QWERTY_KEY_CODE_SET.has(e.code)
       ) {
         return;
       }
@@ -431,12 +411,22 @@ export function useGlobalShortcuts(): void {
         }
 
         case "midi.octaveDown": {
-          useMidiStore.getState().shiftOctave(-1);
+          if (theme.qwertyPlayEnabled) {
+            const nextBase = theme.shiftQwertyOctave(-1);
+            showQwertyOctaveToast(formatQwertyRange(nextBase));
+          } else {
+            useMidiStore.getState().shiftOctave(-1);
+          }
           break;
         }
 
         case "midi.octaveUp": {
-          useMidiStore.getState().shiftOctave(1);
+          if (theme.qwertyPlayEnabled) {
+            const nextBase = theme.shiftQwertyOctave(1);
+            showQwertyOctaveToast(formatQwertyRange(nextBase));
+          } else {
+            useMidiStore.getState().shiftOctave(1);
+          }
           break;
         }
 

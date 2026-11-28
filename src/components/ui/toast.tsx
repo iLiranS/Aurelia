@@ -1,12 +1,19 @@
 import React, { useEffect } from "react";
 import { create } from "zustand";
-import { Volume2, Volume1, VolumeX, Loader2, CheckCircle2 } from "lucide-react";
+import {
+  Volume2,
+  Volume1,
+  VolumeX,
+  Loader2,
+  CheckCircle2,
+  Keyboard,
+} from "lucide-react";
 
 export interface ToastItem {
   id: string;
   title: string;
   description?: string;
-  icon?: "volume-high" | "volume-low" | "volume-mute" | "spinner" | "check";
+  icon?: "volume-high" | "volume-low" | "volume-mute" | "spinner" | "check" | "keyboard";
   durationMs?: number;
 }
 
@@ -77,6 +84,16 @@ export function showVolumeToast(
   });
 }
 
+export function showQwertyOctaveToast(rangeLabel: string): void {
+  useToastStore.getState().showToast({
+    id: "qwerty-octave",
+    title: "QWERTY Range",
+    description: rangeLabel,
+    icon: "keyboard",
+    durationMs: 1400,
+  });
+}
+
 const ToastIcon: React.FC<{ icon?: ToastItem["icon"] }> = ({ icon }) => {
   if (icon === "volume-mute") {
     return <VolumeX className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
@@ -92,6 +109,9 @@ const ToastIcon: React.FC<{ icon?: ToastItem["icon"] }> = ({ icon }) => {
   }
   if (icon === "check") {
     return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+  }
+  if (icon === "keyboard") {
+    return <Keyboard className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
   }
   return null;
 };

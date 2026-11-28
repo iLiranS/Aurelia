@@ -1,42 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { usePlaybackStore } from "@/stores/usePlaybackStore";
+import { useViewStore } from "@/stores/useViewStore";
+import { useShortcutStore } from "@/stores/useShortcutStore";
 import { activeNotes } from "@/engine/activeNotes";
-import { audioLiveNoteOn, audioLiveNoteOff, audioLiveAllNotesOff } from "@/services/tauriApi";
-
-// 2-Octave Computer Keyboard Piano Mapping (C3 to C5)
-// Lower Octave: C3 to B3 (Z, S, X, D, C, V, G, B, H, N, J, M)
-// Upper Octave: C4 to C5 (Q, 2, W, 3, E, R, 5, T, 6, Y, 7, U, I)
-const QWERTY_TO_MIDI: Record<string, number> = {
-  // Lower Octave (C3 - B3: MIDI 48 - 59)
-  KeyZ: 48, // C3
-  KeyS: 49, // C#3
-  KeyX: 50, // D3
-  KeyD: 51, // D#3
-  KeyC: 52, // E3
-  KeyV: 53, // F3
-  KeyG: 54, // F#3
-  KeyB: 55, // G3
-  KeyH: 56, // G#3
-  KeyN: 57, // A3
-  KeyJ: 58, // A#3
-  KeyM: 59, // B3
-
-  // Upper Octave (C4 - C5: MIDI 60 - 72)
-  KeyQ: 60, // C4 (Middle C)
-  Digit2: 61, // C#4
-  KeyW: 62, // D4
-  Digit3: 63, // D#4
-  KeyE: 64, // E4
-  KeyR: 65, // F4
-  Digit5: 66, // F#4
-  KeyT: 67, // G4
-  Digit6: 68, // G#4
-  KeyY: 69, // A4
-  Digit7: 70, // A#4
-  KeyU: 71, // B4
-  KeyI: 72, // C5
-};
+import { getQwertyMidiForCode } from "@/engine/qwertyLayout";
+import {
+  audioLiveNoteOn,
+  audioLiveNoteOff,
+  audioLiveAllNotesOff,
+} from "@/services/tauriApi";
 
 export function useQwertyPiano(): void {
   const qwertyPlayEnabled = useThemeStore((s) => s.qwertyPlayEnabled);
@@ -56,28 +29,43 @@ export function useQwertyPiano(): void {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 
-      // Don't intercept typing in inputs or textareas
+      // Suspend while a modal dialog (e.g. Shortcut Manager or confirmation modal) is open
+      if (
+        useShortcutStore.getState().dialogOpen ||
+        document.querySelector('[role="dialog"][aria-modal="true"]') !== null
+      ) {
+        return;
+      }
+
+      // Don't intercept typing in form controls
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.isContentEditable)
       ) {
         return;
       }
 
-      const midi = QWERTY_TO_MIDI[e.code];
-      if (midi === undefined) return;
+      const midi = getQwertyMidiForCode(
+        e.code,
+        useThemeStore.getState().qwertyBaseMidi
+      );
+      if (midi === null) return;
 
       if (activeKeysRef.current.has(e.code)) return;
 
       e.preventDefault();
       activeKeysRef.current.set(e.code, midi);
 
-      const splitPointMidi = usePlaybackStore.getState().splitPointMidi;
+      const splitPointMidi =
+        useViewStore.getState().viewMode === "freeplay"
+          ? 60
+          : usePlaybackStore.getState().splitPointMidi;
       const hand: 1 | 2 = midi >= splitPointMidi ? 1 : 2;
       const velocity = 95;
 

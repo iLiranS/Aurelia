@@ -144,15 +144,15 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   {
     id: "midi.octaveDown",
     category: "Practice",
-    label: "Shift MIDI Range Down",
-    description: "Shift the active compact MIDI keyboard window down 1 octave",
+    label: "Shift Keyboard Octave Down",
+    description: "Shift the QWERTY piano (or compact MIDI range) down 1 octave",
     defaultBinding: "Alt+[",
   },
   {
     id: "midi.octaveUp",
     category: "Practice",
-    label: "Shift MIDI Range Up",
-    description: "Shift the active compact MIDI keyboard window up 1 octave",
+    label: "Shift Keyboard Octave Up",
+    description: "Shift the QWERTY piano (or compact MIDI range) up 1 octave",
     defaultBinding: "Alt+]",
   },
 

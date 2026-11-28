@@ -3,6 +3,10 @@ import { THEME_PRESETS, type ThemePreset } from "@/themes/presets";
 import { setAppSetting } from "@/services/tauriApi";
 import { applyAppThemeColor } from "@/themes/themeColor";
 import type { NoteNamingSystem } from "@/engine/pianoLayout";
+import {
+  QWERTY_DEFAULT_BASE_MIDI,
+  clampQwertyBaseMidi,
+} from "@/engine/qwertyLayout";
 
 export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem };
 
@@ -22,6 +26,7 @@ export interface AppearanceSettingsJson {
   noteNaming?: NoteNamingSystem;
   noteHighlightEnabled?: boolean;
   qwertyPlayEnabled?: boolean;
+  qwertyBaseMidi?: number;
   previewStartMode?: "peak" | "start";
   previewAudioEnabled?: boolean;
   keyboardVignette?: boolean;
@@ -45,6 +50,7 @@ interface ThemeState {
   noteHighlightEnabled: boolean;
   performanceMode: boolean;
   qwertyPlayEnabled: boolean;
+  qwertyBaseMidi: number;
   previewStartMode: "peak" | "start";
   previewAudioEnabled: boolean;
   keyboardVignette: boolean;
@@ -66,6 +72,8 @@ interface ThemeState {
   setPerformanceMode: (perf: boolean) => void;
   togglePerformanceMode: () => void;
   setQwertyPlayEnabled: (enabled: boolean) => void;
+  setQwertyBaseMidi: (baseMidi: number) => void;
+  shiftQwertyOctave: (delta: -1 | 1) => number;
   setPreviewStartMode: (mode: "peak" | "start") => void;
   setPreviewAudioEnabled: (enabled: boolean) => void;
   setKeyboardVignette: (enabled: boolean) => void;
@@ -93,6 +101,7 @@ function persistAppearanceDebounced(state: ThemeState) {
         noteNaming: state.noteNaming,
         noteHighlightEnabled: state.noteHighlightEnabled,
         qwertyPlayEnabled: state.qwertyPlayEnabled,
+        qwertyBaseMidi: state.qwertyBaseMidi,
         previewStartMode: state.previewStartMode,
         previewAudioEnabled: state.previewAudioEnabled,
         keyboardVignette: state.keyboardVignette,
@@ -122,6 +131,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   noteHighlightEnabled: true,
   performanceMode: false,
   qwertyPlayEnabled: false,
+  qwertyBaseMidi: QWERTY_DEFAULT_BASE_MIDI,
   previewStartMode: "peak",
   previewAudioEnabled: true,
   keyboardVignette: true,
@@ -211,6 +221,22 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     persistAppearanceDebounced(get());
   },
 
+  setQwertyBaseMidi: (baseMidi) => {
+    const clamped = clampQwertyBaseMidi(baseMidi);
+    set({ qwertyBaseMidi: clamped });
+    persistAppearanceDebounced(get());
+  },
+
+  shiftQwertyOctave: (delta) => {
+    const current = get().qwertyBaseMidi;
+    const next = clampQwertyBaseMidi(current + delta * 12);
+    if (next !== current) {
+      set({ qwertyBaseMidi: next });
+      persistAppearanceDebounced(get());
+    }
+    return next;
+  },
+
   setPreviewStartMode: (previewStartMode) => {
     set({ previewStartMode });
     persistAppearanceDebounced(get());
@@ -290,6 +316,10 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           noteHighlightEnabled:
             parsed.noteHighlightEnabled ?? state.noteHighlightEnabled,
           qwertyPlayEnabled: parsed.qwertyPlayEnabled ?? state.qwertyPlayEnabled,
+          qwertyBaseMidi:
+            typeof parsed.qwertyBaseMidi === "number"
+              ? clampQwertyBaseMidi(parsed.qwertyBaseMidi)
+              : state.qwertyBaseMidi,
           previewStartMode: parsed.previewStartMode ?? state.previewStartMode,
           previewAudioEnabled:
             parsed.previewAudioEnabled ?? state.previewAudioEnabled,

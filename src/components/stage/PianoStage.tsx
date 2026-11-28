@@ -27,6 +27,7 @@ import {
   getNoteBaseName,
   getRangeBoundsX,
 } from "@/engine/pianoLayout";
+import { getQwertyLabelForMidi } from "@/engine/qwertyLayout";
 
 const C_WHITE_INDICES = [2, 9, 16, 23, 30, 37, 44, 51];
 
@@ -566,6 +567,8 @@ const ActiveRangeVeils: React.FC = () => {
 export const PianoStage: React.FC = () => {
   const showKeyLabels = useThemeStore((s) => s.showKeyLabels);
   const noteNaming = useThemeStore((s) => s.noteNaming);
+  const qwertyPlayEnabled = useThemeStore((s) => s.qwertyPlayEnabled);
+  const qwertyBaseMidi = useThemeStore((s) => s.qwertyBaseMidi);
   const bgColor = useThemeStore((s) => s.bgColor);
   const viewMode = useViewStore((s) => s.viewMode);
   const minMidi = useMidiStore((s) => s.minMidi);
@@ -855,6 +858,55 @@ export const PianoStage: React.FC = () => {
             })}
           </div>
         </>
+      )}
+
+      {/* QWERTY Keycap Hints above Piano Key Labels */}
+      {qwertyPlayEnabled && (
+        <div className="absolute inset-0 pointer-events-none select-none z-10">
+          {WHITE_KEYS.map((key) => {
+            const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
+            if (!qwertyLabel) return null;
+            const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
+            const isAnchor =
+              key.midi === qwertyBaseMidi || key.midi === qwertyBaseMidi + 12;
+            return (
+              <span
+                key={`qwerty-w-${key.midi}`}
+                className={`absolute -translate-x-1/2 inline-flex items-center justify-center min-w-[14px] h-[14px] px-[2.5px] rounded-[3.5px] font-mono text-[8.5px] font-bold leading-none border shadow-[0_1px_0_rgba(255,255,255,0.55)] transition-opacity ${
+                  showKeyLabels ? "bottom-[4.4%]" : "bottom-[1.8%]"
+                } ${
+                  isAnchor
+                    ? "bg-emerald-600/18 border-emerald-700/35 text-emerald-950"
+                    : "bg-zinc-900/[0.11] border-zinc-900/20 text-zinc-900/85"
+                } ${isDimmed ? "opacity-20" : ""}`}
+                style={{
+                  left: `${(key.centerX / 52) * 100}%`,
+                }}
+              >
+                {qwertyLabel}
+              </span>
+            );
+          })}
+
+          {BLACK_KEYS.map((key) => {
+            const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
+            if (!qwertyLabel) return null;
+            const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
+            return (
+              <span
+                key={`qwerty-b-${key.midi}`}
+                className={`absolute -translate-x-1/2 inline-flex items-center justify-center min-w-[12px] h-[13px] px-[2px] rounded-[3px] font-mono text-[8px] font-bold leading-none bg-white/[0.14] border border-white/25 text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] transition-opacity ${
+                  showKeyLabels ? "bottom-[10.8%]" : "bottom-[8.0%]"
+                } ${isDimmed ? "opacity-20" : ""}`}
+                style={{
+                  left: `${(key.centerX / 52) * 100}%`,
+                }}
+              >
+                {qwertyLabel}
+              </span>
+            );
+          })}
+        </div>
       )}
 
       {/* Centered Count-In Beat Overlay */}
