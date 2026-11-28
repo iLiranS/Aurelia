@@ -19,6 +19,7 @@ import {
   Columns2,
   Rows3,
   Trash2,
+  Activity,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -34,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { useThemeStore, THEME_PRESETS, type VfxPreset } from "@/stores/useThemeStore";
+import { BackgroundPicker } from "@/components/hud/BackgroundPicker";
 import {
   QWERTY_MIN_BASE_MIDI,
   QWERTY_MAX_BASE_MIDI,
@@ -84,6 +86,10 @@ export const AppearancePopover: React.FC = () => {
   const setKeyboardVignette = useThemeStore((s) => s.setKeyboardVignette);
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
   const setStageGlowEnabled = useThemeStore((s) => s.setStageGlowEnabled);
+  const reactiveBackdropEnabled = useThemeStore((s) => s.reactiveBackdropEnabled);
+  const setReactiveBackdropEnabled = useThemeStore((s) => s.setReactiveBackdropEnabled);
+  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const setGlobalBackdrop = useThemeStore((s) => s.setGlobalBackdrop);
   const showOctaveGuides = useThemeStore((s) => s.showOctaveGuides);
   const setShowOctaveGuides = useThemeStore((s) => s.setShowOctaveGuides);
   const showMeasureLines = useThemeStore((s) => s.showMeasureLines);
@@ -181,7 +187,7 @@ export const AppearancePopover: React.FC = () => {
       <PopoverContent
         side="bottom"
         align="end"
-        className="w-80 p-3.5 space-y-3 liquid-glass-popover rounded-2xl shadow-2xl"
+        className="w-80 max-h-[82vh] overflow-y-auto p-3.5 space-y-3 liquid-glass-popover rounded-2xl shadow-2xl"
       >
         {/* Header + 3-Tab Segmented Bar */}
         <div className="space-y-2.5">
@@ -336,17 +342,6 @@ export const AppearancePopover: React.FC = () => {
 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                  <Layers className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Aurora &amp; Mist</span>
-                </div>
-                <Switch
-                  checked={stageGlowEnabled}
-                  onCheckedChange={setStageGlowEnabled}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs text-zinc-200">
                   <Columns3 className="w-3.5 h-3.5 text-zinc-400" />
                   <span>Octave Guides</span>
                 </div>
@@ -364,6 +359,41 @@ export const AppearancePopover: React.FC = () => {
                 <Switch
                   checked={showMeasureLines}
                   onCheckedChange={setShowMeasureLines}
+                />
+              </div>
+            </div>
+
+            <Separator className="bg-white/[0.08]" />
+
+            {/* Stage Backdrop (Global Default) */}
+            <div className="space-y-2.5">
+              <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
+                Stage Backdrop
+              </span>
+              <BackgroundPicker
+                value={globalBackdrop}
+                onChange={(next) => setGlobalBackdrop(next)}
+              />
+
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                  <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Keybed Mist</span>
+                </div>
+                <Switch
+                  checked={stageGlowEnabled}
+                  onCheckedChange={setStageGlowEnabled}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                  <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Reactive Atmosphere</span>
+                </div>
+                <Switch
+                  checked={reactiveBackdropEnabled}
+                  onCheckedChange={setReactiveBackdropEnabled}
                 />
               </div>
             </div>

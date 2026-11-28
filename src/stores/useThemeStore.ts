@@ -7,6 +7,11 @@ import {
   QWERTY_DEFAULT_BASE_MIDI,
   clampQwertyBaseMidi,
 } from "@/engine/qwertyLayout";
+import {
+  DEFAULT_STAGE_BACKDROP,
+  type StageBackdropConfig,
+  normalizeBackdropConfig,
+} from "@/types/backdrop";
 
 export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem };
 
@@ -31,6 +36,8 @@ export interface AppearanceSettingsJson {
   previewAudioEnabled?: boolean;
   keyboardVignette?: boolean;
   stageGlowEnabled?: boolean;
+  reactiveBackdropEnabled?: boolean;
+  globalBackdrop?: StageBackdropConfig;
   showOctaveGuides?: boolean;
   showMeasureLines?: boolean;
 }
@@ -55,6 +62,8 @@ interface ThemeState {
   previewAudioEnabled: boolean;
   keyboardVignette: boolean;
   stageGlowEnabled: boolean;
+  reactiveBackdropEnabled: boolean;
+  globalBackdrop: StageBackdropConfig;
   showOctaveGuides: boolean;
   showMeasureLines: boolean;
 
@@ -78,6 +87,8 @@ interface ThemeState {
   setPreviewAudioEnabled: (enabled: boolean) => void;
   setKeyboardVignette: (enabled: boolean) => void;
   setStageGlowEnabled: (enabled: boolean) => void;
+  setReactiveBackdropEnabled: (enabled: boolean) => void;
+  setGlobalBackdrop: (patch: Partial<StageBackdropConfig>) => void;
   setShowOctaveGuides: (show: boolean) => void;
   setShowMeasureLines: (show: boolean) => void;
   hydrateAppearance: (jsonStr: string) => void;
@@ -106,6 +117,8 @@ function persistAppearanceDebounced(state: ThemeState) {
         previewAudioEnabled: state.previewAudioEnabled,
         keyboardVignette: state.keyboardVignette,
         stageGlowEnabled: state.stageGlowEnabled,
+        reactiveBackdropEnabled: state.reactiveBackdropEnabled,
+        globalBackdrop: state.globalBackdrop,
         showOctaveGuides: state.showOctaveGuides,
         showMeasureLines: state.showMeasureLines,
       };
@@ -136,6 +149,8 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   previewAudioEnabled: true,
   keyboardVignette: true,
   stageGlowEnabled: true,
+  reactiveBackdropEnabled: true,
+  globalBackdrop: { ...DEFAULT_STAGE_BACKDROP },
   showOctaveGuides: true,
   showMeasureLines: true,
 
@@ -257,6 +272,17 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     persistAppearanceDebounced(get());
   },
 
+  setReactiveBackdropEnabled: (reactiveBackdropEnabled) => {
+    set({ reactiveBackdropEnabled });
+    persistAppearanceDebounced(get());
+  },
+
+  setGlobalBackdrop: (patch) => {
+    const next = normalizeBackdropConfig({ ...get().globalBackdrop, ...patch });
+    set({ globalBackdrop: next });
+    persistAppearanceDebounced(get());
+  },
+
   setShowOctaveGuides: (showOctaveGuides) => {
     set({ showOctaveGuides });
     persistAppearanceDebounced(get());
@@ -295,6 +321,12 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
         const nextParticlesEnabled =
           nextVfxPreset === "embers" || nextVfxPreset === "sparks";
 
+        const nextGlobalBackdrop = parsed.globalBackdrop
+          ? normalizeBackdropConfig(parsed.globalBackdrop)
+          : parsed.stageGlowEnabled === false
+            ? { ...DEFAULT_STAGE_BACKDROP, mode: "minimal" as const }
+            : state.globalBackdrop;
+
         return {
           ...state,
           presetId: parsed.presetId ?? state.presetId,
@@ -325,6 +357,9 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
             parsed.previewAudioEnabled ?? state.previewAudioEnabled,
           keyboardVignette: parsed.keyboardVignette ?? state.keyboardVignette,
           stageGlowEnabled: parsed.stageGlowEnabled ?? state.stageGlowEnabled,
+          reactiveBackdropEnabled:
+            parsed.reactiveBackdropEnabled ?? state.reactiveBackdropEnabled,
+          globalBackdrop: nextGlobalBackdrop,
           showOctaveGuides: parsed.showOctaveGuides ?? state.showOctaveGuides,
           showMeasureLines: parsed.showMeasureLines ?? state.showMeasureLines,
         };

@@ -20,6 +20,7 @@ import { getRootFolder, getLibrarySongs, getAppSetting, audioSetSoundProfile, se
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useSoundStore } from "@/stores/useSoundStore";
 import { useMidiStore } from "@/stores/useMidiStore";
+import { useBackgroundStore } from "@/stores/useBackgroundStore";
 import type { MidiDeviceInfo, MidiLiveEventPayload } from "@/types/midi";
 import { activeNotes } from "@/engine/activeNotes";
 import { applyAppThemeColor } from "@/themes/themeColor";
@@ -155,6 +156,9 @@ export const App: React.FC = () => {
         if (savedAppearance) {
           useThemeStore.getState().hydrateAppearance(savedAppearance);
         }
+
+        // Discover custom background images from $APPDATA/backgrounds/
+        void useBackgroundStore.getState().refresh();
 
         // Hydrate saved custom shortcuts from SQLite
         const savedShortcuts = await getAppSetting("shortcuts_v1");

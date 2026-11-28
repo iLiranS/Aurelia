@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrthographicCamera } from "@react-three/drei";
@@ -11,11 +11,22 @@ import { PianoKeyboard } from "./PianoKeyboard";
 import { HitEffects } from "./HitEffects";
 import { PianoPointerOverlay } from "./PianoPointerOverlay";
 import { NoteLabelsOverlay } from "./NoteLabelsOverlay";
+import {
+  BACKDROP_PRESET_INDEX,
+  IMAGE_FILTER_INDEX,
+  createDualContrastGuideMaterial,
+  createImageBackdropMaterial,
+  createProceduralBackdropMaterial,
+} from "./backdropShader";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { usePlaybackStore, cancelCountIn } from "@/stores/usePlaybackStore";
 import { useMidiStore } from "@/stores/useMidiStore";
 import { useViewStore } from "@/stores/useViewStore";
+import { useLibraryStore } from "@/stores/useLibraryStore";
+import { useBackgroundStore } from "@/stores/useBackgroundStore";
+import { DEFAULT_STAGE_BACKDROP, parseBackdropConfig } from "@/types/backdrop";
 import { activeNotes } from "@/engine/activeNotes";
+import { reactiveEnergy } from "@/engine/reactiveEnergy";
 import { playbackClock } from "@/engine/playbackClock";
 import { audioPause, audioPlay, audioSeek } from "@/services/tauriApi";
 import {
@@ -56,28 +67,62 @@ function StageCameraLock() {
 }
 
 /**
- * Faint vertical octave divider lanes extending across the waterfall
+ * Vertical octave divider lanes extending across the waterfall with dual-contrast backing over images
  */
 const OctaveDividers: React.FC = () => {
   const showOctaveGuides = useThemeStore((s) => s.showOctaveGuides);
+  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const viewMode = useViewStore((s) => s.viewMode);
+  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
+  const backgroundImages = useBackgroundStore((s) => s.images);
+  const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
   const { size } = useThree();
+
+  const material = useMemo(
+    () => createDualContrastGuideMaterial("vertical", 0.085, 0.0),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
+  const isImageActive = useMemo(() => {
+    const songBackdrop =
+      viewMode === "song"
+        ? parseBackdropConfig(activeSongSettings?.backgroundJson)
+        : null;
+    const primary = songBackdrop ?? globalBackdrop;
+    if (primary.mode !== "image") return false;
+    if (getImageAssetUrl(primary.imageFile)) return true;
+    if (songBackdrop && globalBackdrop.mode === "image") {
+      return Boolean(getImageAssetUrl(globalBackdrop.imageFile));
+    }
+    return false;
+  }, [
+    viewMode,
+    activeSongSettings?.backgroundJson,
+    globalBackdrop,
+    backgroundImages,
+    getImageAssetUrl,
+  ]);
+
+  useEffect(() => {
+    material.uniforms.uCoreAlpha.value = isImageActive ? 0.2 : 0.085;
+    material.uniforms.uShadowAlpha.value = isImageActive ? 0.45 : 0.0;
+  }, [isImageActive, material]);
 
   if (!showOctaveGuides) return null;
 
-  const lineWidth = (1.25 / Math.max(1, size.width)) * 52;
+  const lineWidth = (6.0 / Math.max(1, size.width)) * 52;
 
   return (
     <group position={[0, 0, 0.05]}>
       {C_WHITE_INDICES.map((whiteIdx) => (
-        <mesh key={whiteIdx} position={[whiteIdx, 59, 0]}>
+        <mesh key={whiteIdx} position={[whiteIdx, 59, 0]} material={material}>
           <planeGeometry args={[lineWidth, 82]} />
-          <meshBasicMaterial
-            color="#ffffff"
-            transparent
-            opacity={0.085}
-            depthWrite={false}
-            toneMapped={false}
-          />
         </mesh>
       ))}
     </group>
@@ -122,93 +167,14 @@ void main() {
 }
 `;
 
-const AURORA_FRAGMENT_SHADER = /* glsl */ `
-uniform vec3 uBgColor;
-uniform vec3 uLeftColor;
-uniform vec3 uRightColor;
-uniform float uTime;
-varying vec2 vUv;
-
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float noise2D(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < 3; i++) {
-    v += amp * noise2D(p);
-    p = p * 2.04 + vec2(11.3, 7.1);
-    amp *= 0.5;
-  }
-  return v;
-}
-
-float starLayer(vec2 uv, float scale, float density, float time) {
-  vec2 gv = fract(uv * scale) - 0.5;
-  vec2 id = floor(uv * scale);
-  float rnd = hash21(id);
-  if (rnd < density) return 0.0;
-
-  vec2 offset = vec2(hash21(id + 13.7), hash21(id + 29.3)) - 0.5;
-  float d = length(gv - offset * 0.65);
-  float size = mix(0.025, 0.055, fract(rnd * 31.7));
-  float star = smoothstep(size, 0.0, d);
-
-  float twinkleSpeed = mix(1.2, 2.8, fract(rnd * 17.3));
-  float twinkle = 0.45 + 0.55 * sin(time * twinkleSpeed + rnd * 62.83);
-  return star * twinkle;
-}
-
-void main() {
-  // Subtle sweeping aurora curtains across the waterfall sky
-  vec2 uv = vec2(vUv.x * 2.6, vUv.y * 1.4);
-  float n = fbm(uv + vec2(uTime * 0.035, -uTime * 0.02));
-
-  // Two soft diagonal aurora ribbons
-  float r1 = sin(vUv.x * 4.2 + n * 3.4 + uTime * 0.14) * 0.5 + 0.5;
-  float r2 = sin(vUv.x * 6.5 - n * 2.8 - uTime * 0.10 + 1.7) * 0.5 + 0.5;
-  float curtain = pow(r1, 2.2) * 0.65 + pow(r2, 2.6) * 0.45;
-
-  // Vertical envelope: softest near bottom mist and top edge, richest in mid-upper sky
-  float vMask = smoothstep(0.05, 0.42, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
-  float intensity = curtain * vMask * (0.45 + 0.55 * n);
-
-  vec3 auroraCol = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x + (n - 0.5) * 0.35));
-  // Subtle glow lift over uBgColor without competing with falling notes
-  float strength = 0.18;
-  vec3 col = mix(uBgColor, auroraCol, clamp(intensity * strength, 0.0, 0.35));
-
-  // Twinkling stars in the upper sky (aspect-corrected for 52 x 82 stage)
-  vec2 starUv = vec2(vUv.x * 1.6, vUv.y);
-  float stars = starLayer(starUv, 18.0, 0.86, uTime) * 0.9
-              + starLayer(starUv + vec2(4.2, 1.9), 30.0, 0.90, uTime * 0.8) * 0.55;
-  float starMask = smoothstep(0.10, 0.38, vUv.y);
-  vec3 starCol = mix(vec3(0.92, 0.95, 1.0), auroraCol, 0.25);
-  col += starCol * stars * starMask * 0.55;
-
-  gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
-}
-`;
-
 const GLOW_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLeftColor;
 uniform vec3 uRightColor;
 uniform float uTime;
+uniform float uFlowPhase;
+uniform float uEnergy;
+uniform float uBassEnergy;
+uniform float uCenterX;
 uniform sampler2D uKeyEnergyTex;
 varying vec2 vUv;
 
@@ -244,41 +210,49 @@ void main() {
   // Wide aspect-ratio coordinates for sweeping horizontal smoke billows
   vec2 uv = vec2(vUv.x * 5.5, vUv.y * 2.1);
 
-  // Animated domain-warp so smoke curls and twists organically rather than sliding
-  float warpX = fbm(uv * 1.15 + vec2(uTime * 0.16, -uTime * 0.12));
-  float warpY = fbm(uv * 1.15 + vec2(-uTime * 0.14, uTime * 0.11) + vec2(5.2, 1.3));
+  // Animated domain-warp driven by cumulative uFlowPhase so curls never snap backward
+  float warpX = fbm(uv * 1.15 + vec2(uFlowPhase * 0.36, -uFlowPhase * 0.27));
+  float warpY = fbm(uv * 1.15 + vec2(-uFlowPhase * 0.31, uFlowPhase * 0.25) + vec2(5.2, 1.3));
   vec2 warpedUv = uv + vec2(warpX - 0.5, warpY - 0.5) * 1.65;
 
   // Two counter-drifting, rising smoke layers
-  float n1 = fbm(warpedUv + vec2(uTime * 0.24, -uTime * 0.20));
-  float n2 = fbm(warpedUv * 1.75 + vec2(-uTime * 0.19, -uTime * 0.15) + vec2(3.1, 5.4));
+  float n1 = fbm(warpedUv + vec2(uFlowPhase * 0.54, -uFlowPhase * 0.45));
+  float n2 = fbm(warpedUv * 1.75 + vec2(-uFlowPhase * 0.43, -uFlowPhase * 0.34) + vec2(3.1, 5.4));
   float smoke = smoothstep(0.30, 0.80, n1 * 0.60 + n2 * 0.40);
 
   // Sample 104x1 smoothed per-key energy + hand color texture
   vec4 keyHit = texture2D(uKeyEnergyTex, vec2(vUv.x, 0.5));
 
-  // Smooth vertical falloff from keybed (vUv.y = 0) to top (vUv.y = 1)
-  float bodyFalloff = pow(1.0 - vUv.y, 1.65);
+  // Smooth vertical falloff from keybed (vUv.y = 0) to top (vUv.y = 1), swelling subtly on bass side
+  float bassMask = smoothstep(0.65, 0.15, vUv.x);
+  float bodyFalloff = pow(1.0 - vUv.y, mix(1.72, 1.44, uBassEnergy * bassMask));
   float bodyDensity = (0.05 + 0.95 * smoke) * bodyFalloff;
-  bodyDensity *= 1.0 + keyHit.a * 0.90 * pow(1.0 - vUv.y, 1.15);
+  bodyDensity *= 1.0 + keyHit.a * 0.85 * pow(1.0 - vUv.y, 1.15);
+
+  // Localized horizontal focal lift tightly centered on the active playing region
+  float focus = exp(-pow((vUv.x - uCenterX) * 5.5, 2.0));
 
   // Lively rippling horizon ridge right along the keybed edge
-  float h1 = noise2D(vec2(vUv.x * 36.0 + uTime * 1.4, uTime * 0.3));
-  float h2 = noise2D(vec2(vUv.x * 58.0 - uTime * 0.9, 2.7));
+  float h1 = noise2D(vec2(vUv.x * 36.0 + uFlowPhase * 2.1, uFlowPhase * 0.55));
+  float h2 = noise2D(vec2(vUv.x * 58.0 - uFlowPhase * 1.4, 2.7));
   float horizonNoise = 0.45 + 0.55 * (h1 * 0.6 + h2 * 0.4);
   float horizonLine = exp(-vUv.y * 26.0) * horizonNoise;
-  horizonLine *= 1.0 + keyHit.a * 1.45;
+  horizonLine *= 1.0 + keyHit.a * 1.15;
 
-  // Theme color gradient across the keyboard width, tinted by active keys
+  // Theme color gradient across the keyboard width, tinted locally by active keys
   vec3 themeCol = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
-  themeCol = mix(themeCol, keyHit.rgb, keyHit.a * 0.65);
-  vec3 deepCol = themeCol * 0.68;
-  vec3 brightCol = mix(themeCol, vec3(1.0), 0.38);
-  vec3 col = mix(deepCol, brightCol, clamp(horizonLine * 0.85 + smoke * 0.32, 0.0, 1.0));
+  themeCol = mix(themeCol, keyHit.rgb, keyHit.a * 0.68);
+  vec3 deepCol = themeCol * 0.66;
+  vec3 brightCol = mix(themeCol, vec3(1.0), 0.28);
+  vec3 col = mix(
+    deepCol,
+    brightCol,
+    clamp(horizonLine * 0.78 + smoke * 0.28 + focus * uEnergy * 0.06, 0.0, 1.0)
+  );
 
-  float bodyAlpha = bodyDensity * 0.48;
-  float lineAlpha = horizonLine * 0.60;
-  float alpha = clamp(bodyAlpha + lineAlpha, 0.0, 0.9);
+  float bodyAlpha = bodyDensity * (0.40 + uEnergy * 0.06 + focus * uEnergy * 0.09);
+  float lineAlpha = horizonLine * 0.54;
+  float alpha = clamp(bodyAlpha + lineAlpha, 0.0, 0.84);
 
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
@@ -296,14 +270,21 @@ void main() {
 `;
 
 /**
- * Stage atmosphere: lightweight aurora sky, drifting theme smoke mist & top-edge waterfall fade
+ * Stage atmosphere: single-pass reactive backdrop (preset or filtered image), drifting keybed mist & top-edge fade
  */
 const StageAtmosphere: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
+  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
   const bgColor = useThemeStore((s) => s.bgColor);
   const leftHandColor = useThemeStore((s) => s.leftHandColor);
   const rightHandColor = useThemeStore((s) => s.rightHandColor);
   const viewMode = useViewStore((s) => s.viewMode);
+  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
+  const backgroundImages = useBackgroundStore((s) => s.images);
+  const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
+  const { size } = useThree();
+
+  const stageAspect = size.width / Math.max(1, size.height * 0.82);
 
   const leftThreeColor = useMemo(() => new THREE.Color(leftHandColor), []);
   const rightThreeColor = useMemo(() => new THREE.Color(rightHandColor), []);
@@ -320,22 +301,10 @@ const StageAtmosphere: React.FC = () => {
     return { energyFloat: eFloat, energyBytes: eBytes, keyEnergyTex: tex };
   }, []);
 
-  const auroraMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uBgColor: { value: new THREE.Color("#080a10") },
-          uLeftColor: { value: new THREE.Color("#a78bfa") },
-          uRightColor: { value: new THREE.Color("#7dd3fc") },
-          uTime: { value: 0 },
-        },
-        vertexShader: ATMOSPHERE_VERTEX_SHADER,
-        fragmentShader: AURORA_FRAGMENT_SHADER,
-        transparent: false,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    []
+  const proceduralMaterial = useMemo(() => createProceduralBackdropMaterial(), []);
+  const imageMaterial = useMemo(
+    () => createImageBackdropMaterial(keyEnergyTex),
+    [keyEnergyTex]
   );
 
   const mistMaterial = useMemo(
@@ -345,6 +314,10 @@ const StageAtmosphere: React.FC = () => {
           uLeftColor: { value: new THREE.Color("#a78bfa") },
           uRightColor: { value: new THREE.Color("#7dd3fc") },
           uTime: { value: 0 },
+          uFlowPhase: { value: 0 },
+          uEnergy: { value: 0 },
+          uBassEnergy: { value: 0 },
+          uCenterX: { value: 0.5 },
           uKeyEnergyTex: { value: keyEnergyTex },
         },
         vertexShader: ATMOSPHERE_VERTEX_SHADER,
@@ -371,67 +344,267 @@ const StageAtmosphere: React.FC = () => {
     []
   );
 
+  const resolvedBackdrop = useMemo(() => {
+    const songBackdrop =
+      viewMode === "song"
+        ? parseBackdropConfig(activeSongSettings?.backgroundJson)
+        : null;
+    const primary = songBackdrop ?? globalBackdrop;
+
+    if (primary.mode === "image") {
+      const primaryUrl = getImageAssetUrl(primary.imageFile);
+      if (primaryUrl) {
+        return { config: primary, assetUrl: primaryUrl };
+      }
+
+      if (songBackdrop) {
+        if (globalBackdrop.mode === "image") {
+          const globalUrl = getImageAssetUrl(globalBackdrop.imageFile);
+          if (globalUrl) {
+            return { config: globalBackdrop, assetUrl: globalUrl };
+          }
+        } else {
+          return { config: globalBackdrop, assetUrl: null };
+        }
+      }
+
+      return { config: DEFAULT_STAGE_BACKDROP, assetUrl: null };
+    }
+
+    return { config: primary, assetUrl: null };
+  }, [
+    viewMode,
+    activeSongSettings?.backgroundJson,
+    globalBackdrop,
+    backgroundImages,
+    getImageAssetUrl,
+  ]);
+
+  const activeTextureRef = useRef<THREE.Texture | null>(null);
+  const [loadedAssetUrl, setLoadedAssetUrl] = useState<string | null>(null);
+  const [failedAssetUrl, setFailedAssetUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = resolvedBackdrop.assetUrl;
+    if (!url) {
+      if (activeTextureRef.current) {
+        activeTextureRef.current.dispose();
+        activeTextureRef.current = null;
+      }
+      imageMaterial.uniforms.uTex.value = null;
+      imageMaterial.uniforms.uHasTex.value = 0;
+      setLoadedAssetUrl(null);
+      setFailedAssetUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    setFailedAssetUrl(null);
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
+
+    loader.load(
+      url,
+      (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+
+        const img = tex.image as
+          | { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+          | undefined;
+        const w = img?.naturalWidth || img?.width || 16;
+        const h = img?.naturalHeight || img?.height || 9;
+        const imgAspect = w / Math.max(1, h);
+
+        if (activeTextureRef.current && activeTextureRef.current !== tex) {
+          activeTextureRef.current.dispose();
+        }
+        activeTextureRef.current = tex;
+
+        imageMaterial.uniforms.uTex.value = tex;
+        imageMaterial.uniforms.uHasTex.value = 1;
+        imageMaterial.uniforms.uImageAspect.value = imgAspect;
+        setLoadedAssetUrl(url);
+        setFailedAssetUrl(null);
+      },
+      undefined,
+      () => {
+        if (cancelled) return;
+        if (activeTextureRef.current) {
+          activeTextureRef.current.dispose();
+          activeTextureRef.current = null;
+        }
+        imageMaterial.uniforms.uTex.value = null;
+        imageMaterial.uniforms.uHasTex.value = 0;
+        setLoadedAssetUrl(null);
+        setFailedAssetUrl(url);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedBackdrop.assetUrl, imageMaterial]);
+
+  const effectiveConfig =
+    resolvedBackdrop.config.mode === "image" &&
+    resolvedBackdrop.assetUrl !== null &&
+    failedAssetUrl === resolvedBackdrop.assetUrl
+      ? DEFAULT_STAGE_BACKDROP
+      : resolvedBackdrop.config;
+
+  const showImageMesh =
+    effectiveConfig.mode === "image" &&
+    resolvedBackdrop.assetUrl !== null &&
+    loadedAssetUrl === resolvedBackdrop.assetUrl;
+  const showProceduralMesh =
+    effectiveConfig.mode === "preset" ||
+    (effectiveConfig.mode === "image" && !showImageMesh);
+
+  const backdropActiveRef = useRef(true);
+  backdropActiveRef.current = effectiveConfig.mode !== "minimal";
+  const imageActiveRef = useRef(false);
+  imageActiveRef.current = showImageMesh;
+
+  useEffect(() => {
+    proceduralMaterial.uniforms.uPreset.value =
+      BACKDROP_PRESET_INDEX[effectiveConfig.presetId];
+    proceduralMaterial.uniforms.uStageAspect.value = stageAspect;
+
+    imageMaterial.uniforms.uFilter.value =
+      IMAGE_FILTER_INDEX[effectiveConfig.filter];
+    imageMaterial.uniforms.uFilterStrength.value = effectiveConfig.filterStrength;
+    imageMaterial.uniforms.uDim.value = effectiveConfig.dim;
+    imageMaterial.uniforms.uStageAspect.value = stageAspect;
+  }, [
+    effectiveConfig.presetId,
+    effectiveConfig.filter,
+    effectiveConfig.filterStrength,
+    effectiveConfig.dim,
+    stageAspect,
+    proceduralMaterial,
+    imageMaterial,
+  ]);
+
   useEffect(() => {
     leftThreeColor.set(leftHandColor);
     rightThreeColor.set(rightHandColor);
-    auroraMaterial.uniforms.uLeftColor.value.set(leftHandColor);
-    auroraMaterial.uniforms.uRightColor.value.set(rightHandColor);
+    proceduralMaterial.uniforms.uLeftColor.value.set(leftHandColor);
+    proceduralMaterial.uniforms.uRightColor.value.set(rightHandColor);
+    imageMaterial.uniforms.uLeftColor.value.set(leftHandColor);
+    imageMaterial.uniforms.uRightColor.value.set(rightHandColor);
     mistMaterial.uniforms.uLeftColor.value.set(leftHandColor);
     mistMaterial.uniforms.uRightColor.value.set(rightHandColor);
   }, [
     leftHandColor,
     rightHandColor,
-    auroraMaterial,
+    proceduralMaterial,
+    imageMaterial,
     mistMaterial,
     leftThreeColor,
     rightThreeColor,
   ]);
 
   useEffect(() => {
-    auroraMaterial.uniforms.uBgColor.value.set(bgColor);
+    proceduralMaterial.uniforms.uBgColor.value.set(bgColor);
+    imageMaterial.uniforms.uBgColor.value.set(bgColor);
     topFadeMaterial.uniforms.uBgColor.value.set(bgColor);
-  }, [bgColor, auroraMaterial, topFadeMaterial]);
+  }, [bgColor, proceduralMaterial, imageMaterial, topFadeMaterial]);
 
   useEffect(() => {
     return () => {
-      auroraMaterial.dispose();
+      if (activeTextureRef.current) {
+        activeTextureRef.current.dispose();
+        activeTextureRef.current = null;
+      }
+      proceduralMaterial.dispose();
+      imageMaterial.dispose();
       mistMaterial.dispose();
       topFadeMaterial.dispose();
       keyEnergyTex.dispose();
     };
-  }, [auroraMaterial, mistMaterial, topFadeMaterial, keyEnergyTex]);
+  }, [
+    proceduralMaterial,
+    imageMaterial,
+    mistMaterial,
+    topFadeMaterial,
+    keyEnergyTex,
+  ]);
 
   useFrame((state, delta) => {
-    if (!stageGlowEnabled) return;
+    const backdropActive = backdropActiveRef.current;
+    const imageActive = imageActiveRef.current;
+    if (!stageGlowEnabled && !backdropActive) return;
 
-    auroraMaterial.uniforms.uTime.value = state.clock.elapsedTime;
-    mistMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+    const reactiveEnabled = useThemeStore.getState().reactiveBackdropEnabled;
+    const sig = reactiveEnergy.update(delta, reactiveEnabled);
+
+    if (backdropActive) {
+      proceduralMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+      proceduralMaterial.uniforms.uFlowPhase.value = sig.flowPhase;
+      proceduralMaterial.uniforms.uEnergy.value = sig.energy;
+      proceduralMaterial.uniforms.uBassEnergy.value = sig.bassEnergy;
+      proceduralMaterial.uniforms.uCenterX.value = sig.centerX;
+
+      const targetReactive = reactiveEnabled ? 1 : 0;
+      const prevReactive = imageMaterial.uniforms.uReactive.value as number;
+      const reactiveLerp = 1 - Math.exp(-Math.min(0.05, delta) * 6.0);
+      imageMaterial.uniforms.uReactive.value =
+        prevReactive + (targetReactive - prevReactive) * reactiveLerp;
+
+      imageMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+      imageMaterial.uniforms.uFlowPhase.value = sig.flowPhase;
+      imageMaterial.uniforms.uEnergy.value = sig.energy;
+      imageMaterial.uniforms.uBassEnergy.value = sig.bassEnergy;
+      imageMaterial.uniforms.uCenterX.value = sig.centerX;
+    }
+
+    if (stageGlowEnabled) {
+      mistMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+      mistMaterial.uniforms.uFlowPhase.value = sig.flowPhase;
+      mistMaterial.uniforms.uEnergy.value = sig.energy;
+      mistMaterial.uniforms.uBassEnergy.value = sig.bassEnergy;
+      mistMaterial.uniforms.uCenterX.value = sig.centerX;
+    }
+
+    if (!stageGlowEnabled && !imageActive) return;
 
     const decay = Math.exp(-Math.min(0.1, delta) * 7.5);
     for (let i = 0; i < 104; i++) {
       energyFloat[i * 4 + 3] *= decay;
     }
 
-    for (let k = 0; k < 88; k++) {
-      const hand = activeNotes.getHand(k);
-      if (hand === 0) continue;
+    if (stageGlowEnabled || reactiveEnabled) {
+      for (let k = 0; k < 88; k++) {
+        const hand = activeNotes.getHand(k);
+        if (hand === 0) continue;
 
-      const vel = activeNotes.getVelocity(k);
-      const col = hand === 2 ? leftThreeColor : rightThreeColor;
-      const centerBucket = Math.round((PIANO_KEYS[k].centerX / 52) * 103);
-      const peakEnergy = 0.45 + 0.55 * vel;
+        const vel = activeNotes.getVelocity(k);
+        const col = hand === 2 ? leftThreeColor : rightThreeColor;
+        const centerBucket = Math.round((PIANO_KEYS[k].centerX / 52) * 103);
+        const peakEnergy = 0.45 + 0.55 * vel;
 
-      for (let offset = -1; offset <= 1; offset++) {
-        const b = centerBucket + offset;
-        if (b < 0 || b >= 104) continue;
-        const weight = offset === 0 ? 1.0 : 0.45;
-        const energy = weight * peakEnergy;
-        const idx = b * 4;
-        if (energy > energyFloat[idx + 3]) {
-          energyFloat[idx] = col.r;
-          energyFloat[idx + 1] = col.g;
-          energyFloat[idx + 2] = col.b;
-          energyFloat[idx + 3] = energy;
+        for (let offset = -1; offset <= 1; offset++) {
+          const b = centerBucket + offset;
+          if (b < 0 || b >= 104) continue;
+          const weight = offset === 0 ? 1.0 : 0.45;
+          const energy = weight * peakEnergy;
+          const idx = b * 4;
+          if (energy > energyFloat[idx + 3]) {
+            energyFloat[idx] = col.r;
+            energyFloat[idx + 1] = col.g;
+            energyFloat[idx + 2] = col.b;
+            energyFloat[idx + 3] = energy;
+          }
         }
       }
     }
@@ -444,9 +617,14 @@ const StageAtmosphere: React.FC = () => {
 
   return (
     <group>
-      {/* Lightweight Aurora & Stars Background behind waterfall & library (z = 0.01) */}
-      {stageGlowEnabled && (
-        <mesh position={[26, 59.0, 0.01]} material={auroraMaterial}>
+      {/* Single-pass Backdrop behind waterfall & library (z = 0.01) */}
+      {showImageMesh && (
+        <mesh position={[26, 59.0, 0.01]} material={imageMaterial}>
+          <planeGeometry args={[52, 82.0]} />
+        </mesh>
+      )}
+      {showProceduralMesh && (
+        <mesh position={[26, 59.0, 0.01]} material={proceduralMaterial}>
           <planeGeometry args={[52, 82.0]} />
         </mesh>
       )}

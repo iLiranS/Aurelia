@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FileAudio,
   FolderInput,
   FolderOpen,
+  Image as ImageIcon,
   Loader2,
   MoreHorizontal,
   Music,
@@ -19,23 +20,33 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToastStore } from "@/components/ui/toast";
+import { BackgroundPicker } from "@/components/hud/BackgroundPicker";
 import {
   audioPause,
   deleteLibrarySong,
   exportMidiCopy,
   exportSongAudio,
+  getSongSettings,
   moveLibrarySong,
   renameLibrarySong,
   revealInFileManager,
+  setSongBackground,
 } from "@/services/tauriApi";
 import { isMac } from "@/types/shortcuts";
+import {
+  DEFAULT_STAGE_BACKDROP,
+  parseBackdropConfig,
+  type StageBackdropConfig,
+} from "@/types/backdrop";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { usePlaybackStore } from "@/stores/usePlaybackStore";
+import { useThemeStore } from "@/stores/useThemeStore";
 import { useViewStore } from "@/stores/useViewStore";
 
 interface PieceActionsMenuProps {
   filePath: string;
   title: string;
+  contentHash?: string;
   isActiveSong?: boolean;
   triggerClassName?: string;
   triggerContent?: React.ReactNode;
@@ -47,6 +58,7 @@ interface PieceActionsMenuProps {
 export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
   filePath,
   title,
+  contentHash,
   isActiveSong = false,
   triggerClassName,
   triggerContent,
@@ -85,7 +97,124 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [bgOpen, setBgOpen] = useState(false);
+  const [bgLoading, setBgLoading] = useState(false);
+  const [bgScope, setBgScope] = useState<"global" | "custom">("global");
+  const [bgConfig, setBgConfig] = useState<StageBackdropConfig>({
+    ...DEFAULT_STAGE_BACKDROP,
+  });
+  const bgSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingBgSaveRef = useRef<{ hash: string; json: string | null } | null>(null);
+  const bgRequestSeqRef = useRef(0);
+
+  const flushPendingBgSave = () => {
+    if (bgSaveTimerRef.current) {
+      clearTimeout(bgSaveTimerRef.current);
+      bgSaveTimerRef.current = null;
+    }
+    const pending = pendingBgSaveRef.current;
+    if (pending) {
+      pendingBgSaveRef.current = null;
+      void setSongBackground(pending.hash, pending.json).catch((err) => {
+        console.warn("Failed to flush piece background:", err);
+      });
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      flushPendingBgSave();
+    };
+  }, []);
+
   const folders = useLibraryStore((s) => s.folders);
+
+  const persistPieceBackground = (
+    nextJson: string | null,
+    debounce: boolean
+  ) => {
+    if (!contentHash) return;
+
+    // Live Song View update when editing the active piece
+    const lib = useLibraryStore.getState();
+    if (isActiveSong || lib.activeSong?.contentHash === contentHash) {
+      const base = lib.activeSongSettings ?? {
+        contentHash,
+        trackHands: {},
+        splitPointMidi: 60,
+        useSplitPoint: false,
+        tempoScale: 1.0,
+        loopEnabled: false,
+        loopStartSec: null,
+        loopEndSec: null,
+        transposeSemitones: 0,
+      };
+      lib.setActiveSong(lib.activeSong, {
+        ...base,
+        backgroundJson: nextJson,
+      });
+    }
+
+    if (bgSaveTimerRef.current) {
+      clearTimeout(bgSaveTimerRef.current);
+      bgSaveTimerRef.current = null;
+    }
+
+    if (debounce) {
+      const hash = contentHash;
+      pendingBgSaveRef.current = { hash, json: nextJson };
+      bgSaveTimerRef.current = setTimeout(() => {
+        bgSaveTimerRef.current = null;
+        pendingBgSaveRef.current = null;
+        void setSongBackground(hash, nextJson).catch((err) => {
+          console.warn("Failed to save piece background:", err);
+        });
+      }, 250);
+    } else {
+      pendingBgSaveRef.current = null;
+      void setSongBackground(contentHash, nextJson).catch((err) => {
+        console.warn("Failed to save piece background:", err);
+      });
+    }
+  };
+
+  const openBackgroundDialog = async () => {
+    if (!contentHash) return;
+    flushPendingBgSave();
+    const reqSeq = ++bgRequestSeqRef.current;
+    setMenuOpen(false);
+    setBgOpen(true);
+    setBgLoading(true);
+    try {
+      const lib = useLibraryStore.getState();
+      let rawJson: string | null | undefined = null;
+      if (isActiveSong || lib.activeSong?.contentHash === contentHash) {
+        rawJson = lib.activeSongSettings?.backgroundJson;
+      } else {
+        const settings = await getSongSettings(contentHash);
+        rawJson = settings?.backgroundJson;
+      }
+
+      if (bgRequestSeqRef.current !== reqSeq) return;
+
+      const parsed = parseBackdropConfig(rawJson);
+      if (parsed) {
+        setBgScope("custom");
+        setBgConfig(parsed);
+      } else {
+        setBgScope("global");
+        setBgConfig({ ...useThemeStore.getState().globalBackdrop });
+      }
+    } catch {
+      if (bgRequestSeqRef.current !== reqSeq) return;
+      setBgScope("global");
+      setBgConfig({ ...useThemeStore.getState().globalBackdrop });
+    } finally {
+      if (bgRequestSeqRef.current === reqSeq) {
+        setBgLoading(false);
+      }
+    }
+  };
 
   const handleExportAudio = async (format: "mp3" | "wav") => {
     if (exportingFormat !== null) return;
@@ -350,6 +479,16 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
 
           <div className="my-1 h-px bg-white/[0.08]" />
 
+          {contentHash && (
+            <button
+              type="button"
+              onClick={openBackgroundDialog}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-200 hover:text-white hover:bg-white/[0.08] cursor-pointer transition-colors text-left"
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Background…</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={openRenameDialog}
@@ -547,6 +686,105 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
               className="h-8 px-3.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer disabled:opacity-50"
             >
               {isDeleting ? "Deleting…" : "Delete"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Per-Piece Background Dialog */}
+      <Dialog
+        open={bgOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            bgRequestSeqRef.current++;
+            flushPendingBgSave();
+          }
+          setBgOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <DialogHeader>
+            <DialogTitle>Piece Background</DialogTitle>
+            <DialogDescription className="truncate">{title}</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            {/* Scope Segmented Bar */}
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
+              <button
+                type="button"
+                disabled={bgLoading}
+                onClick={() => {
+                  if (bgScope === "global") return;
+                  setBgScope("global");
+                  persistPieceBackground(null, false);
+                }}
+                className={`py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${
+                  bgScope === "global"
+                    ? "liquid-glass-segment-active text-zinc-100"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                Use Global Default
+              </button>
+              <button
+                type="button"
+                disabled={bgLoading}
+                onClick={() => {
+                  if (bgScope === "custom") return;
+                  const initial = { ...useThemeStore.getState().globalBackdrop };
+                  setBgScope("custom");
+                  setBgConfig(initial);
+                  persistPieceBackground(JSON.stringify(initial), false);
+                }}
+                className={`py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${
+                  bgScope === "custom"
+                    ? "liquid-glass-segment-active text-zinc-100"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                Custom for this Piece
+              </button>
+            </div>
+
+            {bgLoading ? (
+              <div className="flex items-center justify-center py-6 text-xs text-zinc-400 gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                <span>Loading piece settings…</span>
+              </div>
+            ) : bgScope === "custom" ? (
+              <BackgroundPicker
+                value={bgConfig}
+                onChange={(next) => {
+                  const isSliderOnlyChange =
+                    (next.dim !== bgConfig.dim ||
+                      next.filterStrength !== bgConfig.filterStrength) &&
+                    next.mode === bgConfig.mode &&
+                    next.presetId === bgConfig.presetId &&
+                    next.imageFile === bgConfig.imageFile &&
+                    next.filter === bgConfig.filter;
+                  setBgConfig(next);
+                  persistPieceBackground(JSON.stringify(next), isSliderOnlyChange);
+                }}
+              />
+            ) : (
+              <p className="text-[11px] text-zinc-400 leading-relaxed px-1 py-1">
+                This piece currently inherits the global backdrop from Studio Settings.
+              </p>
+            )}
+          </div>
+
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => {
+                bgRequestSeqRef.current++;
+                flushPendingBgSave();
+                setBgOpen(false);
+              }}
+              className="h-8 px-3.5 rounded-xl liquid-glass-accent text-xs font-semibold text-primary cursor-pointer"
+            >
+              Done
             </button>
           </DialogFooter>
         </DialogContent>

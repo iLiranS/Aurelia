@@ -501,6 +501,7 @@ export const SongPreviewCard: React.FC<SongPreviewCardProps> = ({
           <PieceActionsMenu
             filePath={song.filePath}
             title={song.title}
+            contentHash={song.contentHash}
             contextPos={contextPos}
             onContextPosClear={() => setContextPos(null)}
             triggerClassName="w-7 h-7 flex items-center justify-center transition-all cursor-pointer drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] text-zinc-300/80 opacity-0 group-hover:opacity-100 hover:text-white"

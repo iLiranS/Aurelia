@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { HandRole, MidiDeviceInfo, ParsedSong, SongSettings, SongSummary, SoundProfile, SoundFontInfo } from "@/types/midi";
+import type { BackgroundImageInfo } from "@/types/backdrop";
 import type { RecordedNoteEvent, RecordedSustainEvent } from "@/stores/useRecordingStore";
 
 const isTauri =
@@ -423,4 +424,62 @@ export async function revealInFileManager(
     path,
     isRelativeFolder,
   });
+}
+
+// Stage Backgrounds & Per-Piece Settings APIs
+export async function listBackgrounds(): Promise<BackgroundImageInfo[]> {
+  if (!isTauri) return [];
+  return await invoke<BackgroundImageInfo[]>("list_backgrounds");
+}
+
+export async function importBackgroundImage(
+  sourcePath: string
+): Promise<BackgroundImageInfo | null> {
+  if (!isTauri) return null;
+  return await invoke<BackgroundImageInfo>("import_background_image", {
+    sourcePath,
+  });
+}
+
+export async function deleteBackgroundImage(filename: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke("delete_background_image", { filename });
+}
+
+export async function openBackgroundsFolder(): Promise<void> {
+  if (!isTauri) return;
+  await invoke("open_backgrounds_folder");
+}
+
+export async function setSongBackground(
+  contentHash: string,
+  backgroundJson: string | null
+): Promise<void> {
+  if (!isTauri) return;
+  await invoke("set_song_background", { contentHash, backgroundJson });
+}
+
+export async function getSongSettings(
+  contentHash: string
+): Promise<SongSettings | null> {
+  if (!isTauri) return null;
+  return await invoke<SongSettings>("get_song_settings", { contentHash });
+}
+
+export async function pickBackgroundImage(): Promise<string | null> {
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title: "Select Background Image",
+      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+    });
+    if (selected && typeof selected === "string") {
+      return selected;
+    }
+  } catch (err) {
+    console.warn("Background image picker error:", err);
+  }
+  return null;
 }

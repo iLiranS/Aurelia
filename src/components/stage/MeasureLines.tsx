@@ -4,6 +4,9 @@ import { useFrame } from "@react-three/fiber";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useViewStore } from "@/stores/useViewStore";
+import { useBackgroundStore } from "@/stores/useBackgroundStore";
+import { parseBackdropConfig } from "@/types/backdrop";
+import { createDualContrastGuideMaterial } from "./backdropShader";
 import { playbackClock } from "@/engine/playbackClock";
 
 const MAX_VISIBLE_MEASURES = 128;
@@ -34,16 +37,40 @@ export const MeasureLines: React.FC = () => {
   const tempObject = useMemo(() => new THREE.Object3D(), []);
   const geometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const material = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: "#ffffff",
-        transparent: true,
-        opacity: 0.1,
-        depthWrite: false,
-        toneMapped: false,
-      }),
+    () => createDualContrastGuideMaterial("horizontal", 0.1, 0.0),
     []
   );
+
+  const viewMode = useViewStore((s) => s.viewMode);
+  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const backgroundJson = useLibraryStore(
+    (s) => s.activeSongSettings?.backgroundJson
+  );
+  const backgroundImages = useBackgroundStore((s) => s.images);
+  const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
+
+  const isImageActive = useMemo(() => {
+    const songBackdrop =
+      viewMode === "song" ? parseBackdropConfig(backgroundJson) : null;
+    const primary = songBackdrop ?? globalBackdrop;
+    if (primary.mode !== "image") return false;
+    if (getImageAssetUrl(primary.imageFile)) return true;
+    if (songBackdrop && globalBackdrop.mode === "image") {
+      return Boolean(getImageAssetUrl(globalBackdrop.imageFile));
+    }
+    return false;
+  }, [
+    viewMode,
+    backgroundJson,
+    globalBackdrop,
+    backgroundImages,
+    getImageAssetUrl,
+  ]);
+
+  useEffect(() => {
+    material.uniforms.uCoreAlpha.value = isImageActive ? 0.2 : 0.1;
+    material.uniforms.uShadowAlpha.value = isImageActive ? 0.45 : 0.0;
+  }, [isImageActive, material]);
 
   useEffect(() => {
     return () => {
@@ -56,12 +83,12 @@ export const MeasureLines: React.FC = () => {
     const mesh = meshRef.current;
     if (!mesh) return;
 
-    const viewMode = useViewStore.getState().viewMode;
+    const currentView = useViewStore.getState().viewMode;
     const { showMeasureLines, lookaheadSec } = useThemeStore.getState();
     const measureTimes = useLibraryStore.getState().activeSong?.measureTimesSec;
 
     if (
-      viewMode !== "song" ||
+      currentView !== "song" ||
       !showMeasureLines ||
       !measureTimes ||
       measureTimes.length === 0
@@ -77,7 +104,7 @@ export const MeasureLines: React.FC = () => {
     const safeLookahead = Math.max(0.5, lookaheadSec);
     const pixelsPerSec = 82 / safeLookahead;
     const windowEnd = now + safeLookahead;
-    const lineHeight = (1.1 / Math.max(1, size.height)) * 100;
+    const lineHeight = (6.0 / Math.max(1, size.height)) * 100;
 
     const startIdx = findFirstMeasureIndex(measureTimes, now);
     let instanceCount = 0;
