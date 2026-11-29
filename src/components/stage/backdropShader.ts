@@ -10,10 +10,10 @@ export const BACKDROP_PRESET_INDEX: Record<BackdropPresetId, number> = {
 export const IMAGE_FILTER_INDEX: Record<ImageFilterId, number> = {
   clean: 0,
   frosted: 1,
-  reeded: 2,
-  "night-film": 3,
+  dream: 2,
+  duotone: 3,
   halftone: 4,
-  "crt-split": 5,
+  prism: 5,
 };
 
 const BACKDROP_VERTEX_SHADER = /* glsl */ `
@@ -224,7 +224,8 @@ void main() {
 
   vec2 uv = clamp(coverUv(vUv, uStageAspect, uImageAspect), 0.001, 0.999);
   vec4 keyHit = texture2D(uKeyEnergyTex, vec2(vUv.x, 0.5));
-  float keyReveal = keyHit.a * pow(1.0 - vUv.y, 1.55) * uReactive;
+  float keyReveal = keyHit.a * pow(1.0 - vUv.y, 3.8) * uReactive;
+  float frostReveal = keyHit.a * pow(1.0 - vUv.y, 1.55) * uReactive;
   float strength = clamp(uFilterStrength, 0.0, 1.0);
   vec3 handAccent = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
   vec3 art = texture2D(uTex, uv).rgb;
@@ -233,7 +234,7 @@ void main() {
 
   if (uFilter == 1 && strength > 0.001) {
     // Frosted: smooth 8-tap ring blur scaled from 0 -> heavy frosted glass, clearing locally on play
-    float clearMask = clamp(keyReveal * 1.15, 0.0, 0.92);
+    float clearMask = clamp(frostReveal * 1.15, 0.0, 0.92);
     float ringRadius = 0.014 * strength * (1.0 - clearMask * 0.78);
     float maxLod = 2.25 * strength;
     float lod = mix(maxLod, maxLod * 0.65, clearMask);
@@ -249,58 +250,64 @@ void main() {
     col = clamp(col + frost, 0.0, 1.0);
     col = mix(cleanCol, col, smoothstep(0.0, 0.08, strength));
   } else if (uFilter == 2 && strength > 0.001) {
-    // Reeded Glass: architectural fluted ribs scaled from 0 -> full refraction + bass prism tint
-    float phase = vUv.x * 58.0 + uCenterX * 1.1;
-    float ribSin = sin(phase);
-    float ribCos = cos(phase);
-    float refractOffset = ribSin * ((0.014 + uBassEnergy * 0.005) * strength);
-    vec2 rUv = clamp(uv + vec2(refractOffset, 0.0), 0.001, 0.999);
-    float bassSplit = uBassEnergy * 0.0035 * strength * ribSin;
-    float ribLod = 0.45 * strength;
-    float r = texture2D(uTex, clamp(rUv + vec2(bassSplit, 0.0), 0.001, 0.999), ribLod).r;
-    float g = texture2D(uTex, rUv, ribLod).g;
-    float b = texture2D(uTex, clamp(rUv - vec2(bassSplit, 0.0), 0.001, 0.999), ribLod).b;
-    col = vec3(r, g, b);
-    float trough = smoothstep(0.55, 1.0, abs(ribSin));
-    col *= 1.0 - trough * (0.28 * strength);
-    float spec = pow(max(0.0, ribCos), 10.0) * (0.11 * strength + uEnergy * 0.03 * strength);
-    col += mix(vec3(1.0), handAccent, 0.25) * spec;
+    // Dream (Orton Glow): soft ethereal highlight bloom that swells subtly with played keys
+    float reactEnergy = uEnergy * uReactive;
+    float spread = (0.011 + reactEnergy * 0.004) * strength;
+    float bloomLod = 2.6 * strength;
+    vec3 glow = texture2D(uTex, uv, bloomLod).rgb * 0.36;
+    glow += texture2D(uTex, clamp(uv + vec2(spread, spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
+    glow += texture2D(uTex, clamp(uv + vec2(-spread, spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
+    glow += texture2D(uTex, clamp(uv + vec2(spread, -spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
+    glow += texture2D(uTex, clamp(uv + vec2(-spread, -spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
+    float lum = dot(glow, vec3(0.299, 0.587, 0.114));
+    vec3 softGlow = glow * smoothstep(0.18, 0.92, lum);
+    vec3 screenBlend = 1.0 - (1.0 - art) * (1.0 - softGlow * (0.78 + reactEnergy * 0.22));
+    col = mix(art, screenBlend, 0.82 * strength);
+    col += mix(softGlow, keyHit.rgb, 0.55) * keyReveal * (0.28 * strength);
+    col = clamp(col, 0.0, 1.0);
   } else if (uFilter == 3 && strength > 0.001) {
-    // Night Film (Cinema / Theme Noir): deepened shadows, soft highlight bloom & duotone theme grade
-    vec3 bloom = texture2D(uTex, uv, 2.4).rgb;
+    // Duotone: theme-synced split-tone wash; played keys paint original color back in
     float lum = dot(art, vec3(0.299, 0.587, 0.114));
-    vec3 noir = pow(clamp(art, 0.0, 1.0), vec3(mix(1.0, 1.26, strength)));
-    noir = mix(noir, smoothstep(0.05, 0.96, noir), 0.45 * strength);
-    float brightMask = smoothstep(0.45, 0.95, lum);
-    noir += bloom * brightMask * (0.26 * strength + uEnergy * 0.08 * strength);
-    vec3 shadowTint = vec3(0.03, 0.04, 0.08);
-    vec3 highlightTint = mix(vec3(1.0), handAccent, 0.44);
-    vec3 gradeTint = mix(shadowTint, highlightTint, smoothstep(0.14, 0.86, lum));
-    col = mix(noir, noir * gradeTint * 1.20, 0.65 * strength);
-    col += keyHit.rgb * keyReveal * 0.08 * strength;
+    float curved = smoothstep(0.04, 0.96, pow(clamp(lum, 0.0, 1.0), 0.92));
+    vec3 shadowCol = mix(uBgColor * 0.85, uLeftColor * 0.32, 0.45);
+    vec3 midCol = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
+    vec3 hiCol = mix(uRightColor, vec3(0.96, 0.98, 1.0), 0.62);
+    vec3 duo = curved < 0.5
+      ? mix(shadowCol, midCol, curved * 2.0)
+      : mix(midCol, hiCol, (curved - 0.5) * 2.0);
+    float colorReveal = clamp(keyReveal * 0.95, 0.0, 0.85);
+    vec3 styled = mix(duo, art, colorReveal * 0.72);
+    col = mix(art, styled, 0.88 * strength);
+    col += keyHit.rgb * keyReveal * (0.14 * strength);
+    col = clamp(col, 0.0, 1.0);
   } else if (uFilter == 4 && strength > 0.001) {
-    // Halftone: stylized dot-matrix print blended from 0 -> 85% with localized per-key dot pulse
+    // Halftone: stylized dot-matrix print with localized per-key dot bloom & hand-color shimmer
     vec3 soft = texture2D(uTex, uv, 1.4 * strength).rgb;
     float lum = dot(soft, vec3(0.299, 0.587, 0.114));
     vec2 grid = vUv * vec2(78.0 * uStageAspect, 78.0);
     vec2 cell = fract(grid) - 0.5;
-    float dotPulse = uEnergy * 0.04 + keyReveal * 0.10;
-    float radius = clamp(sqrt(lum) * (0.50 + dotPulse), 0.05, 0.55);
+    float reactEnergy = uEnergy * uReactive;
+    float baseRadius = sqrt(clamp(lum, 0.0, 1.0)) * (0.50 + reactEnergy * 0.06);
+    float radius = clamp(baseRadius + keyReveal * 0.24, 0.05, 0.64);
     float dotMask = smoothstep(radius + 0.06, radius - 0.06, length(cell));
-    vec3 printed = mix(soft * 0.38, soft * 1.15, dotMask);
+    vec3 litDot = mix(soft * 1.15, mix(soft * 1.25, keyHit.rgb * 1.15, 0.45), clamp(keyReveal * 0.9, 0.0, 1.0));
+    vec3 printed = mix(soft * 0.38, litDot, dotMask);
     col = mix(soft, printed, 0.85 * strength);
   } else if (uFilter == 5 && strength > 0.001) {
-    // CRT Split: faint scanlines + bass-reactive RGB chromatic aberration scaled from 0 -> full
-    float shift = (0.0006 + uBassEnergy * 0.007) * strength;
-    vec2 rUv = clamp(uv + vec2(shift, 0.0), 0.001, 0.999);
-    vec2 bUv = clamp(uv - vec2(shift, 0.0), 0.001, 0.999);
-    float r = texture2D(uTex, rUv).r;
+    // Prism: subtle radial optical chromatic aberration with bass + per-key dispersion (no scanlines)
+    vec2 fromCenter = uv - 0.5;
+    float edge = length(fromCenter);
+    vec2 radialDir = edge > 0.0001 ? (fromCenter / edge) : vec2(1.0, 0.0);
+    float reactBass = uBassEnergy * uReactive;
+    float baseShift = (0.0018 + reactBass * 0.0055) * strength * (0.35 + edge * 1.35);
+    float keyShift = keyReveal * 0.0045 * strength;
+    vec2 splitVec = radialDir * baseShift + vec2(0.0, keyShift);
+    float r = texture2D(uTex, clamp(uv + splitVec, 0.001, 0.999)).r;
     float g = art.g;
-    float b = texture2D(uTex, bUv).b;
+    float b = texture2D(uTex, clamp(uv - splitVec, 0.001, 0.999)).b;
     col = vec3(r, g, b);
-    float scanAmp = 0.12 * strength;
-    float scan = (1.0 - scanAmp) + scanAmp * sin(vUv.y * 420.0 + uFlowPhase * 0.5);
-    col *= scan;
+    col += mix(handAccent, keyHit.rgb, 0.6) * keyReveal * (0.14 * strength);
+    col = clamp(col, 0.0, 1.0);
   }
 
   // Mandatory post-filter legibility pass: darken toward uBgColor so falling notes stay crisp
@@ -310,16 +317,6 @@ void main() {
   vec3 finalCol = mix(col, uBgColor, effectiveDim);
   float vig = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
   finalCol = mix(uBgColor, finalCol, 0.65 + 0.35 * vig);
-
-  // Night Film pixel-fine linear grain weighted by luminance so dark shadows stay velvety
-  if (uFilter == 3 && strength > 0.001) {
-    float postLum = dot(finalCol, vec3(0.299, 0.587, 0.114));
-    float grainSeed = floor(uTime * 18.0);
-    float grain = (hash21(gl_FragCoord.xy + grainSeed * 17.3) - 0.5)
-                * (0.022 * strength)
-                * (0.2 + 0.8 * postLum);
-    finalCol = clamp(finalCol + grain, 0.0, 1.0);
-  }
 
   gl_FragColor = vec4(finalCol, 1.0);
   #include <colorspace_fragment>

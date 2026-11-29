@@ -5,10 +5,10 @@ export type BackdropPresetId = "aurora" | "liquid-silk" | "starfield";
 export type ImageFilterId =
   | "clean"
   | "frosted"
-  | "reeded"
-  | "night-film"
+  | "dream"
+  | "duotone"
   | "halftone"
-  | "crt-split";
+  | "prism";
 
 export interface StageBackdropConfig {
   mode: BackdropMode;
@@ -46,11 +46,17 @@ const VALID_PRESETS = new Set<BackdropPresetId>([
 const VALID_FILTERS = new Set<ImageFilterId>([
   "clean",
   "frosted",
-  "reeded",
-  "night-film",
+  "dream",
+  "duotone",
   "halftone",
-  "crt-split",
+  "prism",
 ]);
+
+const LEGACY_FILTER_MIGRATION: Record<string, ImageFilterId> = {
+  reeded: "dream",
+  "night-film": "duotone",
+  "crt-split": "prism",
+};
 
 export function clampBackdropDim(raw: number): number {
   if (!Number.isFinite(raw)) return DEFAULT_STAGE_BACKDROP.dim;
@@ -77,9 +83,12 @@ export function normalizeBackdropConfig(
     raw.presetId && VALID_PRESETS.has(raw.presetId)
       ? raw.presetId
       : DEFAULT_STAGE_BACKDROP.presetId;
-  const filter =
-    raw.filter && VALID_FILTERS.has(raw.filter)
-      ? raw.filter
+  const rawFilter = raw.filter as string | undefined;
+  const filter: ImageFilterId =
+    rawFilter && VALID_FILTERS.has(rawFilter as ImageFilterId)
+      ? (rawFilter as ImageFilterId)
+      : rawFilter && rawFilter in LEGACY_FILTER_MIGRATION
+      ? LEGACY_FILTER_MIGRATION[rawFilter]
       : DEFAULT_STAGE_BACKDROP.filter;
   const imageFile =
     typeof raw.imageFile === "string" && raw.imageFile.trim().length > 0

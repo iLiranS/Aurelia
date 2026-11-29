@@ -45,6 +45,7 @@ import { useViewStore } from "@/stores/useViewStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useOnlineSearchStore, onlineItemKey } from "@/stores/useOnlineSearchStore";
 import { usePlaybackStore, cancelCountIn } from "@/stores/usePlaybackStore";
+import { useShortcutStore } from "@/stores/useShortcutStore";
 import { isMac } from "@/types/shortcuts";
 import { playbackClock } from "@/engine/playbackClock";
 import {
@@ -119,6 +120,7 @@ export const HomeExplorer: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Online search state
+  const searchShortcut = useShortcutStore((s) => s.getFormattedBinding("library.search"));
   const onlineSources = useOnlineSearchStore((s) => s.sources);
   const selectedOnlineSource = useOnlineSearchStore((s) => s.selectedSource);
   const isSearchingOnline = useOnlineSearchStore((s) => s.isSearching);
@@ -727,9 +729,17 @@ export const HomeExplorer: React.FC = () => {
               </button>
             </>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-white/[0.04] border border-white/[0.08] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
-              {isMac ? "⌘K" : "Ctrl+K"}
-            </kbd>
+            searchShortcut &&
+            searchShortcut !== "—" && (
+              <kbd className="hidden sm:inline-flex items-center gap-[3px] px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-white/[0.04] border border-white/[0.08] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
+                {searchShortcut
+                  .split(/(?<=[⌘⌃⇧⌥])/)
+                  .filter(Boolean)
+                  .map((part, idx) => (
+                    <span key={idx}>{part}</span>
+                  ))}
+              </kbd>
+            )
           )}
         </div>
 

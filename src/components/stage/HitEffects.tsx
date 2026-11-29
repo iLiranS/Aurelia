@@ -8,6 +8,11 @@ import { useThemeStore } from "@/stores/useThemeStore";
 const KEY_COUNT = 88;
 const MAX_PARTICLES = 900;
 
+// Particle kind constants:
+// 0 = Spark (crisp streak), 1 = Star (4-point rotating glint)
+const KIND_SPARK = 0;
+const KIND_STAR = 1;
+
 function createImpactFlareTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -33,95 +38,24 @@ function createImpactFlareTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-const PLUME_VERTEX_SHADER = /* glsl */ `
-attribute vec3 aPlumeColor;
-attribute float aPlumeAlpha;
-attribute float aPlumeSeed;
-
-varying vec2 vUv;
-varying vec3 vPlumeColor;
-varying float vPlumeAlpha;
-varying float vSeed;
-
-void main() {
-  vUv = uv;
-  vPlumeColor = aPlumeColor;
-  vPlumeAlpha = aPlumeAlpha;
-  vSeed = aPlumeSeed;
-
-  vec4 mvPosition = vec4(position, 1.0);
-  #ifdef USE_INSTANCING
-    mvPosition = instanceMatrix * mvPosition;
-  #endif
-  mvPosition = modelViewMatrix * mvPosition;
-  gl_Position = projectionMatrix * mvPosition;
-}
-`;
-
-const PLUME_FRAGMENT_SHADER = /* glsl */ `
-uniform float uTime;
-
-varying vec2 vUv;
-varying vec3 vPlumeColor;
-varying float vPlumeAlpha;
-varying float vSeed;
-
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float noise2D(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float fbm2(vec2 p) {
-  float v = 0.0;
-  v += 0.65 * noise2D(p);
-  v += 0.35 * noise2D(p * 2.07 + vec2(13.1, 7.7));
-  return v;
-}
-
-void main() {
-  if (vPlumeAlpha <= 0.002) discard;
-
-  float curl = sin(vUv.y * 5.2 - uTime * 2.1 + vSeed) * 0.14 * vUv.y;
-  vec2 nUv = vec2((vUv.x - 0.5 + curl) * 3.2 + vSeed * 0.37, vUv.y * 2.6 - uTime * 1.35);
-  float n = fbm2(nUv);
-  float wisp = smoothstep(0.24, 0.78, n);
-
-  float nx = (vUv.x - 0.5) * 2.0;
-  float horiz = exp(-nx * nx * 4.2) * max(0.0, 1.0 - nx * nx);
-  float vert = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - vUv.y, 1.85);
-
-  float alpha = horiz * vert * (0.28 + 0.72 * wisp) * vPlumeAlpha;
-  gl_FragColor = vec4(vPlumeColor, alpha);
-}
-`;
-
 const PARTICLE_VERTEX_SHADER = /* glsl */ `
 attribute vec3 aPartColor;
 attribute float aPartAlpha;
 attribute float aPartKind;
+attribute float aPartAngle;
 
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vKind;
+varying float vAngle;
 
 void main() {
   vUv = uv;
   vColor = aPartColor;
   vAlpha = aPartAlpha;
   vKind = aPartKind;
+  vAngle = aPartAngle;
 
   vec4 mvPosition = vec4(position, 1.0);
   #ifdef USE_INSTANCING
@@ -137,20 +71,20 @@ varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vKind;
+varying float vAngle;
+
+vec2 rotate2d(vec2 uv, float rotation, vec2 mid) {
+  float c = cos(rotation);
+  float s = sin(rotation);
+  vec2 d = uv - mid;
+  return vec2(c * d.x + s * d.y, c * d.y - s * d.x) + mid;
+}
 
 void main() {
   vec2 p = vUv - 0.5;
   float r = length(p);
 
   if (vKind < 0.5) {
-    // Ember: soft glowing bokeh disc with warm bright center + delicate outer halo
-    float core = exp(-r * r * 7.0) * 0.75;
-    float bokeh = smoothstep(0.5, 0.22, r) * 0.42;
-    float shape = core + bokeh;
-    if (shape < 0.01) discard;
-    float a = shape * vAlpha;
-    gl_FragColor = vec4(vColor, a);
-  } else {
     // Spark: crisp tapered diamond/streak with bright white-hot core
     float d = abs(p.x) * 1.85 + abs(p.y);
     float shape = smoothstep(0.5, 0.04, d);
@@ -158,13 +92,26 @@ void main() {
     vec3 col = mix(vColor, vec3(1.0), smoothstep(0.32, 0.0, r) * 0.85);
     float a = shape * vAlpha;
     gl_FragColor = vec4(col, a);
+  } else {
+    // Star: crisp 4-point twinkling starlight glint rotated in UV space (zero ortho distortion)
+    float edgeFade = smoothstep(0.5, 0.34, r);
+    if (edgeFade < 0.005) discard;
+    vec2 rUv = rotate2d(vUv, vAngle, vec2(0.5));
+    vec2 lightUvX = vec2(rUv.x * 0.1 + 0.45, rUv.y * 0.5 + 0.25);
+    float lightX = 0.018 / max(distance(lightUvX, vec2(0.5)), 0.004);
+    vec2 lightUvY = vec2(rUv.y * 0.1 + 0.45, rUv.x * 0.5 + 0.25);
+    float lightY = 0.018 / max(distance(lightUvY, vec2(0.5)), 0.004);
+    float strength = clamp(lightX * lightY * 0.9, 0.0, 2.4) * edgeFade;
+    if (strength < 0.01) discard;
+    vec3 col = mix(vColor, vec3(1.0), smoothstep(0.18, 0.0, r) * 0.82);
+    float a = min(1.0, strength) * vAlpha;
+    gl_FragColor = vec4(col, a);
   }
 }
 `;
 
 export const HitEffects: React.FC = () => {
   const flareMeshRef = useRef<THREE.InstancedMesh>(null);
-  const plumeMeshRef = useRef<THREE.InstancedMesh>(null);
   const particleMeshRef = useRef<THREE.InstancedMesh>(null);
 
   // Pre-allocated object helpers
@@ -179,7 +126,7 @@ export const HitEffects: React.FC = () => {
   const holdGlow = useMemo(() => new Float32Array(KEY_COUNT), []);
   const lastActiveHand = useMemo(() => new Uint8Array(KEY_COUNT), []);
   const prevHandState = useMemo(() => new Uint8Array(KEY_COUNT), []);
-  const holdSpawnAcc = useMemo(() => new Float32Array(KEY_COUNT), []);
+  const starHoldAcc = useMemo(() => new Float32Array(KEY_COUNT), []);
 
   // Particle Ring Buffer State (MAX_PARTICLES = 900)
   const pActive = useMemo(() => new Uint8Array(MAX_PARTICLES), []);
@@ -193,39 +140,17 @@ export const HitEffects: React.FC = () => {
   const pSize = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pPhase = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pFreq = useMemo(() => new Float32Array(MAX_PARTICLES), []);
+  const pSpin = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pR = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pG = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pB = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const pHeadRef = useRef<number>(0);
 
-  // Plume instanced attribute buffers (zero GC in useFrame)
-  const plumeColorArray = useMemo(() => new Float32Array(KEY_COUNT * 3), []);
-  const plumeAlphaArray = useMemo(() => new Float32Array(KEY_COUNT), []);
-  const plumeSeedArray = useMemo(() => {
-    const arr = new Float32Array(KEY_COUNT);
-    for (let k = 0; k < KEY_COUNT; k++) {
-      arr[k] = k * 1.73;
-    }
-    return arr;
-  }, []);
-
-  const plumeColorAttr = useMemo(
-    () => new THREE.InstancedBufferAttribute(plumeColorArray, 3),
-    [plumeColorArray]
-  );
-  const plumeAlphaAttr = useMemo(
-    () => new THREE.InstancedBufferAttribute(plumeAlphaArray, 1),
-    [plumeAlphaArray]
-  );
-  const plumeSeedAttr = useMemo(
-    () => new THREE.InstancedBufferAttribute(plumeSeedArray, 1),
-    [plumeSeedArray]
-  );
-
   // Particle instanced attribute buffers (zero GC in useFrame)
   const partColorArray = useMemo(() => new Float32Array(MAX_PARTICLES * 3), []);
   const partAlphaArray = useMemo(() => new Float32Array(MAX_PARTICLES), []);
   const partKindArray = useMemo(() => new Float32Array(MAX_PARTICLES), []);
+  const partAngleArray = useMemo(() => new Float32Array(MAX_PARTICLES), []);
 
   const partColorAttr = useMemo(
     () => new THREE.InstancedBufferAttribute(partColorArray, 3),
@@ -239,24 +164,21 @@ export const HitEffects: React.FC = () => {
     () => new THREE.InstancedBufferAttribute(partKindArray, 1),
     [partKindArray]
   );
+  const partAngleAttr = useMemo(
+    () => new THREE.InstancedBufferAttribute(partAngleArray, 1),
+    [partAngleArray]
+  );
 
   // Geometries and materials
   const quadGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
-  const plumeGeometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(1, 1);
-    geo.setAttribute("aPlumeColor", plumeColorAttr);
-    geo.setAttribute("aPlumeAlpha", plumeAlphaAttr);
-    geo.setAttribute("aPlumeSeed", plumeSeedAttr);
-    return geo;
-  }, [plumeColorAttr, plumeAlphaAttr, plumeSeedAttr]);
-
   const particleGeometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.setAttribute("aPartColor", partColorAttr);
     geo.setAttribute("aPartAlpha", partAlphaAttr);
     geo.setAttribute("aPartKind", partKindAttr);
+    geo.setAttribute("aPartAngle", partAngleAttr);
     return geo;
-  }, [partColorAttr, partAlphaAttr, partKindAttr]);
+  }, [partColorAttr, partAlphaAttr, partKindAttr, partAngleAttr]);
 
   const flareTexture = useMemo(() => createImpactFlareTexture(), []);
 
@@ -270,22 +192,6 @@ export const HitEffects: React.FC = () => {
         blending: THREE.AdditiveBlending,
       }),
     [flareTexture]
-  );
-
-  const plumeMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uTime: { value: 0 },
-        },
-        vertexShader: PLUME_VERTEX_SHADER,
-        fragmentShader: PLUME_FRAGMENT_SHADER,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    []
   );
 
   const particleMaterial = useMemo(
@@ -312,30 +218,25 @@ export const HitEffects: React.FC = () => {
 
     return () => {
       quadGeometry.dispose();
-      plumeGeometry.dispose();
       particleGeometry.dispose();
       flareTexture.dispose();
       flareMaterial.dispose();
-      plumeMaterial.dispose();
       particleMaterial.dispose();
     };
   }, [
     quadGeometry,
-    plumeGeometry,
     particleGeometry,
     flareTexture,
     flareMaterial,
-    plumeMaterial,
     particleMaterial,
   ]);
 
   useFrame((state, delta) => {
     const flareMesh = flareMeshRef.current;
-    const plumeMesh = plumeMeshRef.current;
     const particleMesh = particleMeshRef.current;
-    if (!flareMesh || !plumeMesh || !particleMesh) return;
+    if (!flareMesh || !particleMesh) return;
 
-    const { rightHandColor, leftHandColor, vfxPreset } = useThemeStore.getState();
+    const { rightHandColor, leftHandColor, vfx } = useThemeStore.getState();
     rightThreeColor.set(rightHandColor);
     leftThreeColor.set(leftHandColor);
 
@@ -344,15 +245,11 @@ export const HitEffects: React.FC = () => {
     const pxPerWorldY = Math.max(1, state.size.height) / 100;
     const worldAspect = pxPerWorldX / pxPerWorldY;
 
-    plumeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
-
-    const showPlumes = vfxPreset !== "off";
-    const isSmoke = vfxPreset === "smoke";
-    const emitParticles = vfxPreset === "embers" || vfxPreset === "sparks";
+    const anyVfx = vfx.stars || vfx.sparks;
 
     tempObject.rotation.set(0, 0, 0);
 
-    // 1. Update 88 Key-Hit Impact Flares & Held-Key Light Plumes
+    // 1. Update 88 Key-Hit Impact Flares & Spawn Enabled Particle Layers
     for (let k = 0; k < KEY_COUNT; k++) {
       const hand = activeNotes.getHand(k);
       const vel = activeNotes.getVelocity(k);
@@ -366,7 +263,7 @@ export const HitEffects: React.FC = () => {
         holdGlow[k] += (1.0 - holdGlow[k]) * Math.min(1.0, clampedDelta * 18.0);
       } else {
         holdGlow[k] *= Math.exp(-clampedDelta * 6.0);
-        holdSpawnAcc[k] = 0;
+        starHoldAcc[k] = 0;
       }
 
       onsetFlash[k] *= Math.exp(-clampedDelta * 11.0);
@@ -376,7 +273,7 @@ export const HitEffects: React.FC = () => {
       const baseColor =
         lastActiveHand[k] === 2 ? leftThreeColor : rightThreeColor;
 
-      // Layer 1: Impact Flare centered at Y = 18.0 (z = 2.1)
+      // Impact Flare centered at Y = 18.0 (z = 2.1)
       const flareActive = Math.max(flash, hold * 0.55);
       if (flareActive > 0.005) {
         const scaleX = key.width * (2.2 + flash * 1.4);
@@ -389,7 +286,9 @@ export const HitEffects: React.FC = () => {
         tempColor
           .copy(baseColor)
           .lerp(whiteColor, 0.35 * flash)
-          .multiplyScalar((1.35 + flash * 0.7) * Math.min(1.0, flareActive * 1.25));
+          .multiplyScalar(
+            (1.35 + flash * 0.7) * Math.min(1.0, flareActive * 1.25)
+          );
         flareMesh.setColorAt(k, tempColor);
       } else {
         tempObject.position.set(key.centerX, 18.0, -100);
@@ -398,104 +297,86 @@ export const HitEffects: React.FC = () => {
         flareMesh.setMatrixAt(k, tempObject.matrix);
       }
 
-      // Layer 2: Held-Key Wispy Smoke Plume rising from Y = 18.0 (z = 0.85)
-      if (showPlumes && hold > 0.005) {
-        const plumeH = isSmoke ? 10.5 + hold * 11.5 : 6.5 + hold * 5.5;
-        const plumeW = isSmoke ? key.width * 3.2 : key.width * 2.3;
-        const plumeAlpha = isSmoke ? 0.72 * hold : 0.36 * hold;
-
-        tempObject.position.set(key.centerX, 18.0 + plumeH * 0.5, 0.85);
-        tempObject.scale.set(plumeW, plumeH, 1);
-        tempObject.updateMatrix();
-        plumeMesh.setMatrixAt(k, tempObject.matrix);
-
-        const cIdx = k * 3;
-        plumeColorArray[cIdx] = baseColor.r;
-        plumeColorArray[cIdx + 1] = baseColor.g;
-        plumeColorArray[cIdx + 2] = baseColor.b;
-        plumeAlphaArray[k] = plumeAlpha;
-      } else {
-        tempObject.position.set(key.centerX, 18.0, -100);
-        tempObject.scale.set(0, 0, 0);
-        tempObject.updateMatrix();
-        plumeMesh.setMatrixAt(k, tempObject.matrix);
-        plumeAlphaArray[k] = 0;
-      }
-
-      // 2. Spawn Two-Layer Particles (Impact Sparks + Bokeh Embers)
-      if (emitParticles && hand !== 0) {
+      // 2. Spawn Enabled Particle Layers Independently
+      if (anyVfx && hand !== 0) {
         const spawnColor = hand === 2 ? leftThreeColor : rightThreeColor;
 
         if (prevHandState[k] === 0) {
-          // Impact Sparks (kind = 1): wide fan-out velocity-scaled burst
-          const sparkCount = Math.round(2 + vel * 5);
-          tempColor.copy(spawnColor).lerp(whiteColor, 0.5).multiplyScalar(2.2);
+          // Sparks: wide fan-out velocity-scaled burst
+          if (vfx.sparks) {
+            const sparkCount = Math.round(2 + vel * 5);
+            tempColor.copy(spawnColor).lerp(whiteColor, 0.5).multiplyScalar(2.2);
 
-          for (let s = 0; s < sparkCount; s++) {
-            const idx = pHeadRef.current;
-            pHeadRef.current = (pHeadRef.current + 1) % MAX_PARTICLES;
-
-            pActive[idx] = 1;
-            pKind[idx] = 1;
-            pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 0.95;
-            pY[idx] = 18.0 + Math.random() * 0.5;
-            pVx[idx] = ((Math.random() - 0.5) * 38.0) / worldAspect;
-            pVy[idx] = (16.0 + Math.random() * 18.0) * Math.max(0.5, vel);
-            pLife[idx] = 0.3 + Math.random() * 0.32;
-            pAge[idx] = 0;
-            pSize[idx] = 0.45 + Math.random() * 0.35;
-            pR[idx] = tempColor.r;
-            pG[idx] = tempColor.g;
-            pB[idx] = tempColor.b;
-          }
-
-          // Bokeh Embers (kind = 0) on onset when preset is "embers"
-          if (vfxPreset === "embers") {
-            const emberCount = 2 + Math.floor(Math.random() * 3);
-            const emberBright = 1.5 * (0.45 + 0.55 * vel);
-            for (let e = 0; e < emberCount; e++) {
+            for (let s = 0; s < sparkCount; s++) {
               const idx = pHeadRef.current;
               pHeadRef.current = (pHeadRef.current + 1) % MAX_PARTICLES;
 
               pActive[idx] = 1;
-              pKind[idx] = 0;
-              pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 0.8;
-              pY[idx] = 18.1 + Math.random() * 0.6;
-              pVx[idx] = ((Math.random() - 0.5) * 3.5) / worldAspect;
-              pVy[idx] = (6.0 + Math.random() * 8.0) * Math.max(0.5, vel);
-              pLife[idx] = 0.75 + Math.random() * 0.8;
+              pKind[idx] = KIND_SPARK;
+              pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 0.95;
+              pY[idx] = 18.0 + Math.random() * 0.5;
+              pVx[idx] = ((Math.random() - 0.5) * 38.0) / worldAspect;
+              pVy[idx] = (16.0 + Math.random() * 18.0) * Math.max(0.5, vel);
+              pLife[idx] = 0.3 + Math.random() * 0.32;
               pAge[idx] = 0;
-              pSize[idx] = 0.55 + Math.random() * 0.9;
-              pPhase[idx] = Math.random() * Math.PI * 2;
-              pFreq[idx] = 2.5 + Math.random() * 3.0;
-              pR[idx] = spawnColor.r * emberBright;
-              pG[idx] = spawnColor.g * emberBright;
-              pB[idx] = spawnColor.b * emberBright;
+              pSize[idx] = 0.45 + Math.random() * 0.35;
+              pR[idx] = tempColor.r;
+              pG[idx] = tempColor.g;
+              pB[idx] = tempColor.b;
             }
           }
-        } else if (vfxPreset === "embers") {
-          // Subtle hold-trickle bokeh embers while key is sustained
-          holdSpawnAcc[k] += clampedDelta * (4.0 + vel * 5.0);
-          if (holdSpawnAcc[k] >= 1.0) {
-            holdSpawnAcc[k] %= 1.0;
+
+          // Stars: crisp 4-point twinkling starlight glints
+          if (vfx.stars) {
+            const starCount = vel > 0.6 ? 2 : 1;
+            const starBright = 1.65 * (0.55 + 0.45 * vel);
+            for (let st = 0; st < starCount; st++) {
+              const idx = pHeadRef.current;
+              pHeadRef.current = (pHeadRef.current + 1) % MAX_PARTICLES;
+
+              pActive[idx] = 1;
+              pKind[idx] = KIND_STAR;
+              pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 1.15;
+              pY[idx] = 18.3 + Math.random() * 0.9;
+              pVx[idx] = ((Math.random() - 0.5) * 4.8) / worldAspect;
+              pVy[idx] = (7.5 + Math.random() * 7.5) * Math.max(0.5, vel);
+              pLife[idx] = 0.95 + Math.random() * 0.85;
+              pAge[idx] = 0;
+              pSize[idx] = 2.2 + Math.random() * 1.6;
+              pPhase[idx] = Math.random() * Math.PI * 2;
+              pFreq[idx] = 4.5 + Math.random() * 4.0;
+              pSpin[idx] =
+                (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.75);
+              pR[idx] = spawnColor.r * starBright;
+              pG[idx] = spawnColor.g * starBright;
+              pB[idx] = spawnColor.b * starBright;
+            }
+          }
+        } else if (vfx.stars) {
+          // Gentle hold-trickle stars while key is sustained
+          starHoldAcc[k] += clampedDelta * (1.8 + vel * 2.0);
+          if (starHoldAcc[k] >= 1.0) {
+            starHoldAcc[k] %= 1.0;
             const idx = pHeadRef.current;
             pHeadRef.current = (pHeadRef.current + 1) % MAX_PARTICLES;
-            const emberBright = 1.45 * (0.45 + 0.55 * vel);
+            const starBright = 1.55 * (0.55 + 0.45 * vel);
 
             pActive[idx] = 1;
-            pKind[idx] = 0;
-            pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 0.75;
-            pY[idx] = 18.2 + Math.random() * 0.5;
-            pVx[idx] = ((Math.random() - 0.5) * 2.5) / worldAspect;
-            pVy[idx] = 6.0 + Math.random() * 6.0;
-            pLife[idx] = 0.8 + Math.random() * 0.75;
+            pKind[idx] = KIND_STAR;
+            pX[idx] = key.centerX + (Math.random() - 0.5) * key.width * 0.95;
+            pY[idx] = 18.3 + Math.random() * 0.7;
+            pVx[idx] = ((Math.random() - 0.5) * 3.2) / worldAspect;
+            pVy[idx] = 6.5 + Math.random() * 5.5;
+            pLife[idx] = 1.0 + Math.random() * 0.8;
             pAge[idx] = 0;
-            pSize[idx] = 0.55 + Math.random() * 0.85;
+            pSize[idx] = 2.0 + Math.random() * 1.5;
             pPhase[idx] = Math.random() * Math.PI * 2;
-            pFreq[idx] = 2.2 + Math.random() * 2.8;
-            pR[idx] = spawnColor.r * emberBright;
-            pG[idx] = spawnColor.g * emberBright;
-            pB[idx] = spawnColor.b * emberBright;
+            pFreq[idx] = 4.5 + Math.random() * 3.5;
+            pSpin[idx] =
+              (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.7);
+            pR[idx] = spawnColor.r * starBright;
+            pG[idx] = spawnColor.g * starBright;
+            pB[idx] = spawnColor.b * starBright;
           }
         }
       }
@@ -505,12 +386,9 @@ export const HitEffects: React.FC = () => {
 
     flareMesh.instanceMatrix.needsUpdate = true;
     if (flareMesh.instanceColor) flareMesh.instanceColor.needsUpdate = true;
-    plumeMesh.instanceMatrix.needsUpdate = true;
-    plumeColorAttr.needsUpdate = true;
-    plumeAlphaAttr.needsUpdate = true;
 
     // 3. Update Particle Ring Buffer
-    if (!emitParticles) {
+    if (!anyVfx) {
       if (particleMesh.count > 0) {
         pActive.fill(0);
         particleMesh.count = 0;
@@ -531,8 +409,9 @@ export const HitEffects: React.FC = () => {
 
       const progress = pAge[i] / pLife[i];
       let alpha = 0;
+      let angle = 0;
 
-      if (pKind[i] === 1) {
+      if (pKind[i] === KIND_SPARK) {
         // Impact Spark
         pVx[i] *= Math.exp(-clampedDelta * 2.5);
         pVy[i] *= Math.exp(-clampedDelta * 3.8);
@@ -546,25 +425,36 @@ export const HitEffects: React.FC = () => {
         );
 
         tempObject.position.set(pX[i], pY[i], 1.25);
-        tempObject.rotation.z = Math.atan2(-pVx[i], Math.max(0.1, pVy[i])) * 0.35;
+        tempObject.rotation.z =
+          Math.atan2(-pVx[i], Math.max(0.1, pVy[i])) * 0.35;
         tempObject.scale.set(
           (pSize[i] * 1.15) / worldAspect,
           pSize[i] * (1.3 + speedRatio * 1.15),
           1
         );
       } else {
-        // Dreamy Bokeh Ember
-        pVy[i] *= Math.exp(-clampedDelta * 0.7);
+        // 4-Point Twinkling Starlight Glint (screen-square quad, rotated in fragment UV space)
+        pVx[i] *= Math.exp(-clampedDelta * 1.2);
+        pVy[i] *= Math.exp(-clampedDelta * 1.1);
         pX[i] +=
-          pVx[i] * clampedDelta +
-          Math.sin(pAge[i] * pFreq[i] + pPhase[i]) * (0.9 / worldAspect) * clampedDelta;
-        pY[i] += pVy[i] * clampedDelta;
+          (pVx[i] +
+            Math.sin(pAge[i] * 2.2 + pPhase[i]) * (1.1 / worldAspect)) *
+          clampedDelta;
+        pY[i] += (pVy[i] + 1.4) * clampedDelta;
 
-        alpha = Math.min(1.0, progress / 0.15) * Math.pow(1.0 - progress, 1.3);
+        const twinkle =
+          0.7 + 0.3 * Math.sin(pAge[i] * pFreq[i] + pPhase[i]);
+        const popScale = Math.min(1.0, progress / 0.14) * (1.0 - progress * 0.35);
+        alpha =
+          Math.min(1.0, progress / 0.12) *
+          Math.pow(1.0 - progress, 1.35) *
+          twinkle;
+        angle = Math.PI * 0.25 + pPhase[i] * 0.25 + pAge[i] * pSpin[i];
 
-        tempObject.position.set(pX[i], pY[i], 1.15);
+        const sz = pSize[i] * (0.55 + 0.45 * popScale);
+        tempObject.position.set(pX[i], pY[i], 1.22);
         tempObject.rotation.z = 0;
-        tempObject.scale.set(pSize[i] / worldAspect, pSize[i], 1);
+        tempObject.scale.set(sz / worldAspect, sz, 1);
       }
 
       tempObject.updateMatrix();
@@ -576,6 +466,7 @@ export const HitEffects: React.FC = () => {
       partColorArray[cIdx + 2] = pB[i];
       partAlphaArray[activeCount] = alpha;
       partKindArray[activeCount] = pKind[i];
+      partAngleArray[activeCount] = angle;
 
       activeCount++;
     }
@@ -586,6 +477,7 @@ export const HitEffects: React.FC = () => {
       partColorAttr.needsUpdate = true;
       partAlphaAttr.needsUpdate = true;
       partKindAttr.needsUpdate = true;
+      partAngleAttr.needsUpdate = true;
     }
   });
 
@@ -598,14 +490,7 @@ export const HitEffects: React.FC = () => {
         frustumCulled={false}
       />
 
-      {/* 88 Held-Key Wispy Smoke Plumes (rising from Y = 18.0) */}
-      <instancedMesh
-        ref={plumeMeshRef}
-        args={[plumeGeometry, plumeMaterial, KEY_COUNT]}
-        frustumCulled={false}
-      />
-
-      {/* 900 Instanced Sparks & Bokeh Embers */}
+      {/* 900 Instanced Sparks & 4-Point Stars */}
       <instancedMesh
         ref={particleMeshRef}
         args={[particleGeometry, particleMaterial, MAX_PARTICLES]}

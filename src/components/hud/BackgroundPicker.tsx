@@ -32,10 +32,10 @@ const PRESET_OPTIONS: ReadonlyArray<{ id: BackdropPresetId; label: string }> = [
 const FILTER_OPTIONS: ReadonlyArray<{ id: ImageFilterId; label: string }> = [
   { id: "clean", label: "Clean" },
   { id: "frosted", label: "Frosted" },
-  { id: "reeded", label: "Reeded" },
-  { id: "night-film", label: "Night Film" },
+  { id: "dream", label: "Dream" },
+  { id: "duotone", label: "Duotone" },
   { id: "halftone", label: "Halftone" },
-  { id: "crt-split", label: "CRT Split" },
+  { id: "prism", label: "Prism" },
 ];
 
 export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({

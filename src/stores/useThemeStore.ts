@@ -15,14 +15,20 @@ import {
 
 export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem };
 
-export type VfxPreset = "embers" | "sparks" | "smoke" | "off";
+export type VfxLayer = "stars" | "sparks";
+
+export interface VfxToggles {
+  stars: boolean;
+  sparks: boolean;
+}
 
 export interface AppearanceSettingsJson {
   presetId: string;
   rightHandColor: string;
   leftHandColor: string;
   particlesEnabled: boolean;
-  vfxPreset?: VfxPreset;
+  vfx?: Partial<VfxToggles>;
+  vfxPreset?: string;
   noteGlowEnabled?: boolean;
   bloomEnabled?: boolean;
   lookaheadSec: number;
@@ -48,7 +54,7 @@ interface ThemeState {
   rightHandColor: string;
   leftHandColor: string;
   particlesEnabled: boolean;
-  vfxPreset: VfxPreset;
+  vfx: VfxToggles;
   noteGlowEnabled: boolean;
   lookaheadSec: number;
   showKeyLabels: boolean;
@@ -71,7 +77,7 @@ interface ThemeState {
   setRightHandColor: (color: string) => void;
   setLeftHandColor: (color: string) => void;
   setParticlesEnabled: (enabled: boolean) => void;
-  setVfxPreset: (preset: VfxPreset) => void;
+  toggleVfxLayer: (layer: VfxLayer) => void;
   setNoteGlowEnabled: (enabled: boolean) => void;
   setLookaheadSec: (seconds: number) => void;
   setShowKeyLabels: (show: boolean) => void;
@@ -104,7 +110,7 @@ function persistAppearanceDebounced(state: ThemeState) {
         rightHandColor: state.rightHandColor,
         leftHandColor: state.leftHandColor,
         particlesEnabled: state.particlesEnabled,
-        vfxPreset: state.vfxPreset,
+        vfx: state.vfx,
         noteGlowEnabled: state.noteGlowEnabled,
         lookaheadSec: state.lookaheadSec,
         showKeyLabels: state.showKeyLabels,
@@ -135,7 +141,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   rightHandColor: "#7dd3fc",
   leftHandColor: "#a78bfa",
   particlesEnabled: true,
-  vfxPreset: "embers",
+  vfx: { stars: true, sparks: true },
   noteGlowEnabled: true,
   lookaheadSec: 3.0,
   showKeyLabels: true,
@@ -182,18 +188,20 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   },
 
   setParticlesEnabled: (particlesEnabled) => {
-    const vfxPreset: VfxPreset = particlesEnabled
-      ? get().vfxPreset === "sparks"
-        ? "sparks"
-        : "embers"
-      : "off";
-    set({ particlesEnabled, vfxPreset });
+    const nextVfx: VfxToggles = particlesEnabled
+      ? get().vfx.stars || get().vfx.sparks
+        ? get().vfx
+        : { stars: true, sparks: true }
+      : { stars: false, sparks: false };
+    set({ particlesEnabled, vfx: nextVfx });
     persistAppearanceDebounced(get());
   },
 
-  setVfxPreset: (vfxPreset) => {
-    const particlesEnabled = vfxPreset === "embers" || vfxPreset === "sparks";
-    set({ vfxPreset, particlesEnabled });
+  toggleVfxLayer: (layer) => {
+    const prev = get().vfx;
+    const nextVfx: VfxToggles = { ...prev, [layer]: !prev[layer] };
+    const particlesEnabled = nextVfx.stars || nextVfx.sparks;
+    set({ vfx: nextVfx, particlesEnabled });
     persistAppearanceDebounced(get());
   },
 
@@ -305,21 +313,31 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           parsed.rightHandColor ?? preset?.rightHandColor ?? state.rightHandColor;
         applyAppThemeColor(nextRight);
 
-        const rawPreset = parsed.vfxPreset as string | undefined;
-        const nextVfxPreset: VfxPreset =
-          rawPreset === "embers" ||
-          rawPreset === "sparks" ||
-          rawPreset === "smoke" ||
-          rawPreset === "off"
-            ? rawPreset
-            : rawPreset === "mist"
-              ? "smoke"
-              : parsed.particlesEnabled === false
-                ? "off"
-                : state.vfxPreset;
+        let nextVfx: VfxToggles = state.vfx;
+        if (parsed.vfx && typeof parsed.vfx === "object") {
+          const rawVfx = parsed.vfx as Partial<VfxToggles> & {
+            embers?: boolean;
+            petals?: boolean;
+          };
+          nextVfx = {
+            stars: Boolean(rawVfx.stars ?? rawVfx.petals ?? rawVfx.embers),
+            sparks: Boolean(rawVfx.sparks),
+          };
+        } else if (typeof parsed.vfxPreset === "string") {
+          if (parsed.vfxPreset === "embers") {
+            nextVfx = { stars: true, sparks: true };
+          } else if (parsed.vfxPreset === "sparks") {
+            nextVfx = { stars: false, sparks: true };
+          } else if (parsed.vfxPreset === "smoke" || parsed.vfxPreset === "mist") {
+            nextVfx = { stars: true, sparks: false };
+          } else if (parsed.vfxPreset === "off") {
+            nextVfx = { stars: false, sparks: false };
+          }
+        } else if (parsed.particlesEnabled === false) {
+          nextVfx = { stars: false, sparks: false };
+        }
 
-        const nextParticlesEnabled =
-          nextVfxPreset === "embers" || nextVfxPreset === "sparks";
+        const nextParticlesEnabled = nextVfx.stars || nextVfx.sparks;
 
         const nextGlobalBackdrop = parsed.globalBackdrop
           ? normalizeBackdropConfig(parsed.globalBackdrop)
@@ -335,7 +353,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           leftHandColor:
             parsed.leftHandColor ?? preset?.leftHandColor ?? state.leftHandColor,
           particlesEnabled: nextParticlesEnabled,
-          vfxPreset: nextVfxPreset,
+          vfx: nextVfx,
           noteGlowEnabled:
             parsed.noteGlowEnabled ?? parsed.bloomEnabled ?? state.noteGlowEnabled,
           lookaheadSec: parsed.lookaheadSec ?? state.lookaheadSec,

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   FileAudio,
   FolderInput,
@@ -423,20 +424,22 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
   return (
     <>
       <Popover open={menuOpen} onOpenChange={handleMenuOpenChange}>
-        {contextPos && (
-          <PopoverAnchor asChild>
-            <div
-              style={{
-                position: "fixed",
-                left: contextPos.x,
-                top: contextPos.y,
-                width: 1,
-                height: 1,
-                pointerEvents: "none",
-              }}
-            />
-          </PopoverAnchor>
-        )}
+        {contextPos &&
+          createPortal(
+            <PopoverAnchor asChild>
+              <div
+                style={{
+                  position: "fixed",
+                  left: contextPos.x,
+                  top: contextPos.y,
+                  width: 1,
+                  height: 1,
+                  pointerEvents: "none",
+                }}
+              />
+            </PopoverAnchor>,
+            document.body
+          )}
         <PopoverTrigger asChild>
           <button
             type="button"
