@@ -3,7 +3,7 @@
   <h1>Aurelia</h1>
   <p>
     <strong>A fast, native desktop MIDI piano visualizer and practice studio.</strong><br />
-    Built with Tauri 2, Rust, React, and Three.js (React Three Fiber).
+    Built with Tauri 2, Rust, React, and Three.js.
   </p>
 
   <p>
@@ -22,51 +22,24 @@
 
 ## ✨ Features
 
-### 🎹 3D Stage & Visuals
-- **60fps Instanced Waterfall & 88-Key Piano:** Smooth WebGL rendering with custom shaders, selective bloom, hit-glow particles, and realistic key depression physics.
-- **Note Labels & Measure Lines:** Optional pitch labels on falling notes and keys, plus instanced measure lines parsed directly from MIDI time signatures.
-- **Customizable Themes:** Personalize stage colors, hand palettes, and visual effects from the in-app **Appearance & Studio** popover.
-
-### 🔊 Native Rust Audio Engine
-- **Low-Latency SoundFont Synthesis:** Powered by `cpal` and `rustysynth` with studio reverb and touch presets.
-- **Bundled & Custom SoundFonts:** Ships with `SalamanderGrandPiano-V3-Lite.sf2` out of the box, with support for importing and managing custom `.sf2` SoundFonts.
-- **Offline Audio Export:** Render MIDI pieces or recordings directly to **WAV** (`hound`) or **MP3** (`mp3lame-encoder`).
-
-### 🔌 Hardware USB MIDI & Input
-- **Plug-and-Play MIDI:** Automatic device detection via `midir` with direct Rust-to-Rust audio routing and sustain pedal (`CC64`) support.
-- **Compact Keyboard Support:** Range dimming for `25 / 32 / 37 / 49 / 61 / 88` key controllers with automatic octave-window tracking.
-- **Flexible Input:** Play using a hardware MIDI keyboard, mouse pointer, or QWERTY keyboard.
-
-### 🎯 Study Mode & Practice Tools
-- **Wait-for-Input Mode:** Pauses the waterfall at the hit line until you play the expected note(s), with chord grouping, early-hit forgiveness, and automatic skipping for out-of-range notes on compact keyboards.
-- **Hand Separation & Track Controls:** Practice `Left Only`, `Right Only`, or `Both Hands` with per-track hand assignment and configurable pitch split.
-- **Tempo, Transposition & Looping:** Scale playback speed (`0.25x–2.0x`), apply non-destructive per-song transposition, set **A–B loops**, and use the **Web Audio count-in** for starts and loop wraps.
-
-### 🎙️ Free Play & Recording Studio
-- **Free Play Mode:** Open the stage without a MIDI file for distraction-free playing with a built-in **Metronome**.
-- **Record & Review:** Capture your live performance, review the recording, and save or export it directly to your library.
-
-### 📚 Library & Workflow
-- **Folder-Watched MIDI Library:** Persistent SQLite-backed library (`rusqlite`) with `blake3` indexing, hover audio previews, and drag-and-drop / file-dialog MIDI importing into folders.
-- **Customizable Shortcuts:** Rebind playback, stage, and studio controls anytime via the Shortcut Manager (`⌘/`).
+- **3D Stage & Custom Backdrops:** 60fps instanced waterfall and 88-key piano with selective bloom, hit particles, measure lines, customizable themes, **custom background images & shaders** (with Ink filter & VFX layer controls), and **Scientific or Solfège (Do Re Mi)** note labels.
+- **Native Rust Audio Engine:** Low-latency SoundFont synthesis (`cpal` + `rustysynth`) with bundled `SalamanderGrandPiano-V3-Lite.sf2`, custom `.sf2` import, split song/keyboard volume controls, and offline **WAV / MP3** export.
+- **Study & Practice Tools:** **Wait-for-Input** mode with chord grouping, **Melody-Only** practice (with optional harmony muting), hand separation, tempo scaling (`0.25x–2.0x`), transposition, A–B loops, and count-in.
+- **Hardware, Mouse & QWERTY Input:** Plug-and-play USB MIDI (`midir`) with sustain (`CC64`), range dimming for `25–88` key controllers, and a **QWERTY piano layout** with keycap hints and octave shifting.
+- **Library, Online Search & Studio:** Folder-watched SQLite library with hover previews, **Online MIDI Search**, **Free Play** with metronome and live recording, rebindable shortcuts (`⌘/`), and **in-app auto-updates** with release notes.
 
 ---
 
 ## 🚀 Getting Started
 
-### Prerequisites
-- **Node.js** (v18+)
-- **Rust** toolchain (`rustup` / `cargo`)
-- **SoundFont (`.sf2`):** Includes `src-tauri/resources/soundfonts/SalamanderGrandPiano-V3-Lite.sf2` as the bundled default piano. Additional `.sf2` files are excluded from Git and can be imported directly in-app.
-
-### Development
+**Prerequisites:** Node.js 18+ and Rust (`rustup` / `cargo`).
 
 ```bash
 npm install
 npm run tauri dev
 ```
 
-### Production Build & Checks
+### Checks & Production Build
 
 ```bash
 npx tsc --noEmit
@@ -79,6 +52,4 @@ npm run tauri build
 
 ## 📄 License & Attributions
 
-Licensed under the [GNU General Public License v3.0](./LICENSE).
-
-See [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for open-source library and SoundFont attributions.
+Licensed under the [GNU General Public License v3.0](./LICENSE). See [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for open-source library and SoundFont attributions.
