@@ -29,6 +29,7 @@ temp-plans/
 # IDE & Editors
 .vscode/
 .idea/
+.agents/
 
 # Environment & Logs
 .env
