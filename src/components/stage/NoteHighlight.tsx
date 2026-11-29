@@ -84,7 +84,7 @@ void main() {
  * Renders twin vertical god-ray guide beams and a subtle lane wash
  * rising from each currently pressed key (MIDI, QWERTY, or pointer) all the way up the waterfall.
  */
-export const NoteHighlight: React.FC = () => {
+const NoteHighlightInner: React.FC = () => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
   const tempObject = useMemo(() => new THREE.Object3D(), []);
@@ -245,4 +245,11 @@ export const NoteHighlight: React.FC = () => {
       frustumCulled={false}
     />
   );
+};
+
+export const NoteHighlight: React.FC = () => {
+  const noteHighlightEnabled = useThemeStore((s) => s.noteHighlightEnabled);
+  const viewMode = useViewStore((s) => s.viewMode);
+  if (!noteHighlightEnabled || viewMode === "home") return null;
+  return <NoteHighlightInner />;
 };

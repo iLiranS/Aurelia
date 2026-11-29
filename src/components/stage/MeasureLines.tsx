@@ -32,7 +32,7 @@ function findFirstMeasureIndex(times: number[], targetSec: number): number {
 /**
  * Instanced horizontal measure/bar lines synchronized to playbackClock.
  */
-export const MeasureLines: React.FC = () => {
+const MeasureLinesInner: React.FC = () => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const tempObject = useMemo(() => new THREE.Object3D(), []);
   const geometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
@@ -138,4 +138,11 @@ export const MeasureLines: React.FC = () => {
       frustumCulled={false}
     />
   );
+};
+
+export const MeasureLines: React.FC = () => {
+  const showMeasureLines = useThemeStore((s) => s.showMeasureLines);
+  const viewMode = useViewStore((s) => s.viewMode);
+  if (!showMeasureLines || viewMode !== "song") return null;
+  return <MeasureLinesInner />;
 };

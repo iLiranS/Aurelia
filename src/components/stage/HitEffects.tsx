@@ -110,21 +110,132 @@ void main() {
 }
 `;
 
-export const HitEffects: React.FC = () => {
+const ImpactFlares: React.FC = () => {
   const flareMeshRef = useRef<THREE.InstancedMesh>(null);
-  const particleMeshRef = useRef<THREE.InstancedMesh>(null);
 
-  // Pre-allocated object helpers
   const tempObject = useMemo(() => new THREE.Object3D(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
   const whiteColor = useMemo(() => new THREE.Color(1, 1, 1), []);
   const rightThreeColor = useMemo(() => new THREE.Color(), []);
   const leftThreeColor = useMemo(() => new THREE.Color(), []);
 
-  // Hit Glow State (88 keys)
   const onsetFlash = useMemo(() => new Float32Array(KEY_COUNT), []);
   const holdGlow = useMemo(() => new Float32Array(KEY_COUNT), []);
   const lastActiveHand = useMemo(() => new Uint8Array(KEY_COUNT), []);
+  const prevHandState = useMemo(() => new Uint8Array(KEY_COUNT), []);
+
+  const quadGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const flareTexture = useMemo(() => createImpactFlareTexture(), []);
+  const flareMaterial = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: flareTexture,
+        toneMapped: false,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    [flareTexture]
+  );
+
+  useEffect(() => {
+    if (flareMeshRef.current && !flareMeshRef.current.instanceColor) {
+      flareMeshRef.current.instanceColor = new THREE.InstancedBufferAttribute(
+        new Float32Array(KEY_COUNT * 3),
+        3
+      );
+    }
+    return () => {
+      quadGeometry.dispose();
+      flareTexture.dispose();
+      flareMaterial.dispose();
+    };
+  }, [quadGeometry, flareTexture, flareMaterial]);
+
+  useFrame((state, delta) => {
+    const flareMesh = flareMeshRef.current;
+    if (!flareMesh) return;
+
+    const { rightHandColor, leftHandColor } = useThemeStore.getState();
+    rightThreeColor.set(rightHandColor);
+    leftThreeColor.set(leftHandColor);
+
+    const clampedDelta = Math.min(0.1, delta);
+    const pxPerWorldX = Math.max(1, state.size.width) / 52;
+    const pxPerWorldY = Math.max(1, state.size.height) / 100;
+    const worldAspect = pxPerWorldX / pxPerWorldY;
+
+    tempObject.rotation.set(0, 0, 0);
+
+    for (let k = 0; k < KEY_COUNT; k++) {
+      const hand = activeNotes.getHand(k);
+      const vel = activeNotes.getVelocity(k);
+      const key = PIANO_KEYS[k];
+
+      if (hand !== 0) {
+        lastActiveHand[k] = hand;
+        if (prevHandState[k] === 0) {
+          onsetFlash[k] = Math.max(0.55, vel);
+        }
+        holdGlow[k] += (1.0 - holdGlow[k]) * Math.min(1.0, clampedDelta * 18.0);
+      } else {
+        holdGlow[k] *= Math.exp(-clampedDelta * 6.0);
+      }
+
+      onsetFlash[k] *= Math.exp(-clampedDelta * 11.0);
+      prevHandState[k] = hand;
+
+      const flash = onsetFlash[k];
+      const hold = holdGlow[k];
+      const baseColor =
+        lastActiveHand[k] === 2 ? leftThreeColor : rightThreeColor;
+
+      const flareActive = Math.max(flash, hold * 0.55);
+      if (flareActive > 0.005) {
+        const scaleX = key.width * (2.2 + flash * 1.4);
+        const scaleY = scaleX * worldAspect * 0.55;
+        tempObject.position.set(key.centerX, 18.0, 2.1);
+        tempObject.scale.set(scaleX, scaleY, 1);
+        tempObject.updateMatrix();
+        flareMesh.setMatrixAt(k, tempObject.matrix);
+
+        tempColor
+          .copy(baseColor)
+          .lerp(whiteColor, 0.35 * flash)
+          .multiplyScalar(
+            (1.35 + flash * 0.7) * Math.min(1.0, flareActive * 1.25)
+          );
+        flareMesh.setColorAt(k, tempColor);
+      } else {
+        tempObject.position.set(key.centerX, 18.0, -100);
+        tempObject.scale.set(0, 0, 0);
+        tempObject.updateMatrix();
+        flareMesh.setMatrixAt(k, tempObject.matrix);
+      }
+    }
+
+    flareMesh.instanceMatrix.needsUpdate = true;
+    if (flareMesh.instanceColor) flareMesh.instanceColor.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh
+      ref={flareMeshRef}
+      args={[quadGeometry, flareMaterial, KEY_COUNT]}
+      frustumCulled={false}
+    />
+  );
+};
+
+const ParticleSystem: React.FC = () => {
+  const particleMeshRef = useRef<THREE.InstancedMesh>(null);
+
+  const tempObject = useMemo(() => new THREE.Object3D(), []);
+  const tempColor = useMemo(() => new THREE.Color(), []);
+  const whiteColor = useMemo(() => new THREE.Color(1, 1, 1), []);
+  const rightThreeColor = useMemo(() => new THREE.Color(), []);
+  const leftThreeColor = useMemo(() => new THREE.Color(), []);
+
   const prevHandState = useMemo(() => new Uint8Array(KEY_COUNT), []);
   const starHoldAcc = useMemo(() => new Float32Array(KEY_COUNT), []);
 
@@ -169,8 +280,6 @@ export const HitEffects: React.FC = () => {
     [partAngleArray]
   );
 
-  // Geometries and materials
-  const quadGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const particleGeometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.setAttribute("aPartColor", partColorAttr);
@@ -179,20 +288,6 @@ export const HitEffects: React.FC = () => {
     geo.setAttribute("aPartAngle", partAngleAttr);
     return geo;
   }, [partColorAttr, partAlphaAttr, partKindAttr, partAngleAttr]);
-
-  const flareTexture = useMemo(() => createImpactFlareTexture(), []);
-
-  const flareMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: flareTexture,
-        toneMapped: false,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    [flareTexture]
-  );
 
   const particleMaterial = useMemo(
     () =>
@@ -207,34 +302,19 @@ export const HitEffects: React.FC = () => {
     []
   );
 
-  // Setup instance buffers upfront and dispose on unmount
   useEffect(() => {
-    if (flareMeshRef.current && !flareMeshRef.current.instanceColor) {
-      flareMeshRef.current.instanceColor = new THREE.InstancedBufferAttribute(
-        new Float32Array(KEY_COUNT * 3),
-        3
-      );
+    if (particleMeshRef.current) {
+      particleMeshRef.current.count = 0;
     }
-
     return () => {
-      quadGeometry.dispose();
       particleGeometry.dispose();
-      flareTexture.dispose();
-      flareMaterial.dispose();
       particleMaterial.dispose();
     };
-  }, [
-    quadGeometry,
-    particleGeometry,
-    flareTexture,
-    flareMaterial,
-    particleMaterial,
-  ]);
+  }, [particleGeometry, particleMaterial]);
 
   useFrame((state, delta) => {
-    const flareMesh = flareMeshRef.current;
     const particleMesh = particleMeshRef.current;
-    if (!flareMesh || !particleMesh) return;
+    if (!particleMesh) return;
 
     const { rightHandColor, leftHandColor, vfx } = useThemeStore.getState();
     rightThreeColor.set(rightHandColor);
@@ -245,64 +325,15 @@ export const HitEffects: React.FC = () => {
     const pxPerWorldY = Math.max(1, state.size.height) / 100;
     const worldAspect = pxPerWorldX / pxPerWorldY;
 
-    const anyVfx = vfx.stars || vfx.sparks;
-
-    tempObject.rotation.set(0, 0, 0);
-
-    // 1. Update 88 Key-Hit Impact Flares & Spawn Enabled Particle Layers
     for (let k = 0; k < KEY_COUNT; k++) {
       const hand = activeNotes.getHand(k);
       const vel = activeNotes.getVelocity(k);
       const key = PIANO_KEYS[k];
 
       if (hand !== 0) {
-        lastActiveHand[k] = hand;
-        if (prevHandState[k] === 0) {
-          onsetFlash[k] = Math.max(0.55, vel);
-        }
-        holdGlow[k] += (1.0 - holdGlow[k]) * Math.min(1.0, clampedDelta * 18.0);
-      } else {
-        holdGlow[k] *= Math.exp(-clampedDelta * 6.0);
-        starHoldAcc[k] = 0;
-      }
-
-      onsetFlash[k] *= Math.exp(-clampedDelta * 11.0);
-
-      const flash = onsetFlash[k];
-      const hold = holdGlow[k];
-      const baseColor =
-        lastActiveHand[k] === 2 ? leftThreeColor : rightThreeColor;
-
-      // Impact Flare centered at Y = 18.0 (z = 2.1)
-      const flareActive = Math.max(flash, hold * 0.55);
-      if (flareActive > 0.005) {
-        const scaleX = key.width * (2.2 + flash * 1.4);
-        const scaleY = scaleX * worldAspect * 0.55;
-        tempObject.position.set(key.centerX, 18.0, 2.1);
-        tempObject.scale.set(scaleX, scaleY, 1);
-        tempObject.updateMatrix();
-        flareMesh.setMatrixAt(k, tempObject.matrix);
-
-        tempColor
-          .copy(baseColor)
-          .lerp(whiteColor, 0.35 * flash)
-          .multiplyScalar(
-            (1.35 + flash * 0.7) * Math.min(1.0, flareActive * 1.25)
-          );
-        flareMesh.setColorAt(k, tempColor);
-      } else {
-        tempObject.position.set(key.centerX, 18.0, -100);
-        tempObject.scale.set(0, 0, 0);
-        tempObject.updateMatrix();
-        flareMesh.setMatrixAt(k, tempObject.matrix);
-      }
-
-      // 2. Spawn Enabled Particle Layers Independently
-      if (anyVfx && hand !== 0) {
         const spawnColor = hand === 2 ? leftThreeColor : rightThreeColor;
 
         if (prevHandState[k] === 0) {
-          // Sparks: wide fan-out velocity-scaled burst
           if (vfx.sparks) {
             const sparkCount = Math.round(2 + vel * 5);
             tempColor.copy(spawnColor).lerp(whiteColor, 0.5).multiplyScalar(2.2);
@@ -326,7 +357,6 @@ export const HitEffects: React.FC = () => {
             }
           }
 
-          // Stars: crisp 4-point twinkling starlight glints
           if (vfx.stars) {
             const starCount = vel > 0.6 ? 2 : 1;
             const starBright = 1.65 * (0.55 + 0.45 * vel);
@@ -353,7 +383,6 @@ export const HitEffects: React.FC = () => {
             }
           }
         } else if (vfx.stars) {
-          // Gentle hold-trickle stars while key is sustained
           starHoldAcc[k] += clampedDelta * (1.8 + vel * 2.0);
           if (starHoldAcc[k] >= 1.0) {
             starHoldAcc[k] %= 1.0;
@@ -379,22 +408,11 @@ export const HitEffects: React.FC = () => {
             pB[idx] = spawnColor.b * starBright;
           }
         }
+      } else {
+        starHoldAcc[k] = 0;
       }
 
       prevHandState[k] = hand;
-    }
-
-    flareMesh.instanceMatrix.needsUpdate = true;
-    if (flareMesh.instanceColor) flareMesh.instanceColor.needsUpdate = true;
-
-    // 3. Update Particle Ring Buffer
-    if (!anyVfx) {
-      if (particleMesh.count > 0) {
-        pActive.fill(0);
-        particleMesh.count = 0;
-        particleMesh.instanceMatrix.needsUpdate = true;
-      }
-      return;
     }
 
     let activeCount = 0;
@@ -412,7 +430,6 @@ export const HitEffects: React.FC = () => {
       let angle = 0;
 
       if (pKind[i] === KIND_SPARK) {
-        // Impact Spark
         pVx[i] *= Math.exp(-clampedDelta * 2.5);
         pVy[i] *= Math.exp(-clampedDelta * 3.8);
         pX[i] += pVx[i] * clampedDelta;
@@ -433,7 +450,6 @@ export const HitEffects: React.FC = () => {
           1
         );
       } else {
-        // 4-Point Twinkling Starlight Glint (screen-square quad, rotated in fragment UV space)
         pVx[i] *= Math.exp(-clampedDelta * 1.2);
         pVy[i] *= Math.exp(-clampedDelta * 1.1);
         pX[i] +=
@@ -482,20 +498,24 @@ export const HitEffects: React.FC = () => {
   });
 
   return (
+    <instancedMesh
+      ref={particleMeshRef}
+      args={[particleGeometry, particleMaterial, MAX_PARTICLES]}
+      frustumCulled={false}
+    />
+  );
+};
+
+export const HitEffects: React.FC = () => {
+  const hasParticles = useThemeStore((s) => s.vfx.stars || s.vfx.sparks);
+
+  return (
     <group>
       {/* 88 Key-Hit Impact Flares (centered at Y = 18.0) */}
-      <instancedMesh
-        ref={flareMeshRef}
-        args={[quadGeometry, flareMaterial, KEY_COUNT]}
-        frustumCulled={false}
-      />
+      <ImpactFlares />
 
-      {/* 900 Instanced Sparks & 4-Point Stars */}
-      <instancedMesh
-        ref={particleMeshRef}
-        args={[particleGeometry, particleMaterial, MAX_PARTICLES]}
-        frustumCulled={false}
-      />
+      {/* 900 Instanced Sparks & 4-Point Stars (lazy-mounted only when enabled) */}
+      {hasParticles && <ParticleSystem />}
     </group>
   );
 };

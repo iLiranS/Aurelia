@@ -331,7 +331,13 @@ export const PianoKeyboard: React.FC = () => {
       {/* Backing plate behind keys */}
       <mesh position={[26, 9.0, 0.8]}>
         <planeGeometry args={[52, 18]} />
-        <meshBasicMaterial color="#09090b" toneMapped={false} />
+        <meshBasicMaterial
+          color="#09090b"
+          transparent
+          opacity={1}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
 
       {/* 52 White Keys Instanced Mesh */}
@@ -364,7 +370,13 @@ export const PianoKeyboard: React.FC = () => {
       {/* Classic deep crimson-burgundy felt strip */}
       <mesh position={[26, 17.86, 1.98]}>
         <planeGeometry args={[52, 0.16]} />
-        <meshBasicMaterial color="#4c111a" depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial
+          color="#4c111a"
+          transparent
+          opacity={1}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
 
       {/* Crisp specular hairline at Y = 18.05 */}

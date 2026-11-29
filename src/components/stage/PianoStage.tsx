@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrthographicCamera } from "@react-three/drei";
 import { FallingNotes } from "./FallingNotes";
 import { NoteHighlight } from "./NoteHighlight";
 import { MeasureLines } from "./MeasureLines";
@@ -69,8 +68,7 @@ function StageCameraLock() {
 /**
  * Vertical octave divider lanes extending across the waterfall with dual-contrast backing over images
  */
-const OctaveDividers: React.FC = () => {
-  const showOctaveGuides = useThemeStore((s) => s.showOctaveGuides);
+const OctaveDividersInner: React.FC = () => {
   const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
   const viewMode = useViewStore((s) => s.viewMode);
   const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
@@ -114,8 +112,6 @@ const OctaveDividers: React.FC = () => {
     material.uniforms.uShadowAlpha.value = isImageActive ? 0.45 : 0.0;
   }, [isImageActive, material]);
 
-  if (!showOctaveGuides) return null;
-
   const lineWidth = (6.0 / Math.max(1, size.width)) * 52;
 
   return (
@@ -127,6 +123,12 @@ const OctaveDividers: React.FC = () => {
       ))}
     </group>
   );
+};
+
+const OctaveDividers: React.FC = () => {
+  const showOctaveGuides = useThemeStore((s) => s.showOctaveGuides);
+  if (!showOctaveGuides) return null;
+  return <OctaveDividersInner />;
 };
 
 /**
@@ -269,10 +271,45 @@ void main() {
 }
 `;
 
+const TopFadeOverlay: React.FC = () => {
+  const bgColor = useThemeStore((s) => s.bgColor);
+
+  const topFadeMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uBgColor: { value: new THREE.Color("#080a10") },
+        },
+        vertexShader: ATMOSPHERE_VERTEX_SHADER,
+        fragmentShader: TOP_FADE_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    topFadeMaterial.uniforms.uBgColor.value.set(bgColor);
+  }, [bgColor, topFadeMaterial]);
+
+  useEffect(() => {
+    return () => {
+      topFadeMaterial.dispose();
+    };
+  }, [topFadeMaterial]);
+
+  return (
+    <mesh position={[26, 96.25, 0.45]} material={topFadeMaterial}>
+      <planeGeometry args={[52, 7.5]} />
+    </mesh>
+  );
+};
+
 /**
- * Stage atmosphere: single-pass reactive backdrop (preset or filtered image), drifting keybed mist & top-edge fade
+ * Active stage atmosphere: only mounted when backdrop != minimal or stage glow is enabled
  */
-const StageAtmosphere: React.FC = () => {
+const StageAtmosphereActive: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
   const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
   const bgColor = useThemeStore((s) => s.bgColor);
@@ -327,21 +364,6 @@ const StageAtmosphere: React.FC = () => {
         toneMapped: false,
       }),
     [keyEnergyTex]
-  );
-
-  const topFadeMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uBgColor: { value: new THREE.Color("#080a10") },
-        },
-        vertexShader: ATMOSPHERE_VERTEX_SHADER,
-        fragmentShader: TOP_FADE_FRAGMENT_SHADER,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    []
   );
 
   const resolvedBackdrop = useMemo(() => {
@@ -517,8 +539,7 @@ const StageAtmosphere: React.FC = () => {
   useEffect(() => {
     proceduralMaterial.uniforms.uBgColor.value.set(bgColor);
     imageMaterial.uniforms.uBgColor.value.set(bgColor);
-    topFadeMaterial.uniforms.uBgColor.value.set(bgColor);
-  }, [bgColor, proceduralMaterial, imageMaterial, topFadeMaterial]);
+  }, [bgColor, proceduralMaterial, imageMaterial]);
 
   useEffect(() => {
     return () => {
@@ -529,14 +550,12 @@ const StageAtmosphere: React.FC = () => {
       proceduralMaterial.dispose();
       imageMaterial.dispose();
       mistMaterial.dispose();
-      topFadeMaterial.dispose();
       keyEnergyTex.dispose();
     };
   }, [
     proceduralMaterial,
     imageMaterial,
     mistMaterial,
-    topFadeMaterial,
     keyEnergyTex,
   ]);
 
@@ -636,12 +655,30 @@ const StageAtmosphere: React.FC = () => {
         </mesh>
       )}
 
-      {/* Top-edge waterfall fade (z = 0.45) */}
-      {viewMode !== "home" && (
-        <mesh position={[26, 96.25, 0.45]} material={topFadeMaterial}>
-          <planeGeometry args={[52, 7.5]} />
-        </mesh>
-      )}
+    </group>
+  );
+};
+
+/**
+ * Stage atmosphere wrapper: avoids compiling backdrop & glow shaders in minimal mode
+ */
+const StageAtmosphere: React.FC = () => {
+  const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
+  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const viewMode = useViewStore((s) => s.viewMode);
+  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
+
+  const songBackdrop =
+    viewMode === "song"
+      ? parseBackdropConfig(activeSongSettings?.backgroundJson)
+      : null;
+  const primaryMode = (songBackdrop ?? globalBackdrop).mode;
+  const needsAtmosphere = stageGlowEnabled || primaryMode !== "minimal";
+
+  return (
+    <group>
+      {needsAtmosphere && <StageAtmosphereActive />}
+      {viewMode !== "home" && <TopFadeOverlay />}
     </group>
   );
 };
@@ -908,10 +945,13 @@ export const PianoStage: React.FC = () => {
       {/* 3D WebGL Canvas */}
       <Canvas
         className="w-full h-full"
+        orthographic
         dpr={[1, 1.5]}
         gl={{
-          antialias: true,
+          antialias: false,
           alpha: false,
+          depth: false,
+          stencil: false,
           powerPreference: "high-performance",
         }}
         camera={{
@@ -926,17 +966,6 @@ export const PianoStage: React.FC = () => {
         }}
         style={{ background: bgColor }}
       >
-        <OrthographicCamera
-          makeDefault
-          manual
-          left={0}
-          right={52}
-          top={100}
-          bottom={0}
-          near={-10}
-          far={50}
-          position={[0, 0, 10]}
-        />
         <StageCameraLock />
 
         {/* Subtle Octave Dividers & Measure Lines in Waterfall Zone */}
@@ -958,6 +987,9 @@ export const PianoStage: React.FC = () => {
         {/* Instanced Waterfall Notes */}
         <FallingNotes />
 
+        {/* WebGL Texture-Atlas Falling-Note Labels (0 extra canvas) */}
+        <NoteLabelsOverlay />
+
         {/* List Mode Hover Preview Driver for the Bottom Piano */}
         <ListPreviewDriver />
 
@@ -967,9 +999,6 @@ export const PianoStage: React.FC = () => {
         {/* 88-Key Instanced Piano Keyboard */}
         <PianoKeyboard />
       </Canvas>
-
-      {/* Retina 2D Falling-Note Labels Overlay */}
-      <NoteLabelsOverlay />
 
       {/* Crisp Key Labels across all 88 keys */}
       {showKeyLabels && (
@@ -983,15 +1012,15 @@ export const PianoStage: React.FC = () => {
               const sizeClass =
                 noteNaming === "solfege"
                   ? isMiddleC
-                    ? "text-[9.5px] text-zinc-950 font-extrabold"
+                    ? "text-[10.5px] text-zinc-950 font-extrabold"
                     : isC
-                      ? "text-[9px] text-zinc-900 font-bold"
-                      : "text-[8px] text-zinc-700/90 font-semibold"
+                      ? "text-[10px] text-zinc-950 font-bold"
+                      : "text-[9px] text-zinc-800 font-bold"
                   : isMiddleC
-                    ? "text-[11px] text-zinc-950 font-extrabold"
+                    ? "text-[12.5px] text-zinc-950 font-extrabold"
                     : isC
-                      ? "text-[10.5px] text-zinc-900 font-bold"
-                      : "text-[9.5px] text-zinc-700/90 font-semibold";
+                      ? "text-[12px] text-zinc-950 font-bold"
+                      : "text-[11px] text-zinc-800 font-bold";
               return (
                 <span
                   key={key.midi}
@@ -1008,15 +1037,15 @@ export const PianoStage: React.FC = () => {
             })}
           </div>
 
-          {/* 36 Black Key Sharp Labels with crisp superscript # */}
-          <div className="hidden lg:block absolute inset-0 pointer-events-none select-none z-10">
+          {/* 36 Black Key Sharp Labels with crisp superscript # (compact strip avoids full-screen layer) */}
+          <div className="hidden lg:block absolute bottom-[7.6%] left-0 right-0 h-4 pointer-events-none select-none z-10">
             {BLACK_KEYS.map((key) => {
               const baseName = getNoteBaseName(key.midi, noteNaming);
               const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
               return (
                 <span
                   key={key.midi}
-                  className={`absolute bottom-[7.6%] -translate-x-1/2 inline-flex items-start font-sans font-bold leading-none text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] transition-opacity ${
+                  className={`absolute bottom-0 -translate-x-1/2 inline-flex items-start font-sans font-bold leading-none text-white/95 [text-shadow:0_1px_2px_rgba(0,0,0,0.95)] transition-opacity ${
                     noteNaming === "solfege" ? "text-[7.5px] tracking-tighter" : "text-[9.5px]"
                   } ${isDimmed ? "opacity-20" : ""}`}
                   style={{
@@ -1038,53 +1067,63 @@ export const PianoStage: React.FC = () => {
         </>
       )}
 
-      {/* QWERTY Keycap Hints above Piano Key Labels */}
+      {/* QWERTY Keycap Hints above Piano Key Labels (compact strips avoid full-screen layer) */}
       {qwertyPlayEnabled && (
-        <div className="absolute inset-0 pointer-events-none select-none z-10">
-          {WHITE_KEYS.map((key) => {
-            const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
-            if (!qwertyLabel) return null;
-            const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
-            const isAnchor =
-              key.midi === qwertyBaseMidi || key.midi === qwertyBaseMidi + 12;
-            return (
-              <span
-                key={`qwerty-w-${key.midi}`}
-                className={`absolute -translate-x-1/2 inline-flex items-center justify-center min-w-[14px] h-[14px] px-[2.5px] rounded-[3.5px] font-mono text-[8.5px] font-bold leading-none border shadow-[0_1px_0_rgba(255,255,255,0.55)] transition-opacity ${
-                  showKeyLabels ? "bottom-[4.4%]" : "bottom-[1.8%]"
-                } ${
-                  isAnchor
-                    ? "bg-emerald-600/18 border-emerald-700/35 text-emerald-950"
-                    : "bg-zinc-900/[0.11] border-zinc-900/20 text-zinc-900/85"
-                } ${isDimmed ? "opacity-20" : ""}`}
-                style={{
-                  left: `${(key.centerX / 52) * 100}%`,
-                }}
-              >
-                {qwertyLabel}
-              </span>
-            );
-          })}
+        <>
+          <div
+            className={`absolute left-0 right-0 h-5 pointer-events-none select-none z-10 ${
+              showKeyLabels ? "bottom-[4.5%]" : "bottom-[1.8%]"
+            }`}
+          >
+            {WHITE_KEYS.map((key) => {
+              const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
+              if (!qwertyLabel) return null;
+              const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
+              const isAnchor =
+                key.midi === qwertyBaseMidi || key.midi === qwertyBaseMidi + 12;
+              return (
+                <span
+                  key={`qwerty-w-${key.midi}`}
+                  className={`absolute bottom-0 -translate-x-1/2 inline-flex items-center justify-center min-w-[17px] h-[17px] px-[3px] rounded-[4px] font-mono text-[10.5px] font-bold leading-none border shadow-[0_1px_0_rgba(255,255,255,0.6)] transition-opacity ${
+                    isAnchor
+                      ? "bg-emerald-600/24 border-emerald-700/45 text-emerald-950"
+                      : "bg-zinc-900/[0.16] border-zinc-900/30 text-zinc-950"
+                  } ${isDimmed ? "opacity-20" : ""}`}
+                  style={{
+                    left: `${(key.centerX / 52) * 100}%`,
+                  }}
+                >
+                  {qwertyLabel}
+                </span>
+              );
+            })}
+          </div>
 
-          {BLACK_KEYS.map((key) => {
-            const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
-            if (!qwertyLabel) return null;
-            const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
-            return (
-              <span
-                key={`qwerty-b-${key.midi}`}
-                className={`absolute -translate-x-1/2 inline-flex items-center justify-center min-w-[12px] h-[13px] px-[2px] rounded-[3px] font-mono text-[8px] font-bold leading-none bg-white/[0.14] border border-white/25 text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] transition-opacity ${
-                  showKeyLabels ? "bottom-[10.8%]" : "bottom-[8.0%]"
-                } ${isDimmed ? "opacity-20" : ""}`}
-                style={{
-                  left: `${(key.centerX / 52) * 100}%`,
-                }}
-              >
-                {qwertyLabel}
-              </span>
-            );
-          })}
-        </div>
+          <div
+            className={`absolute left-0 right-0 h-5 pointer-events-none select-none z-10 ${
+              showKeyLabels ? "bottom-[10.8%]" : "bottom-[8.0%]"
+            }`}
+          >
+            {BLACK_KEYS.map((key) => {
+              const qwertyLabel = getQwertyLabelForMidi(key.midi, qwertyBaseMidi);
+              if (!qwertyLabel) return null;
+              const isDimmed = isRangeActive && (key.midi < minMidi || key.midi > maxMidi);
+              return (
+                <span
+                  key={`qwerty-b-${key.midi}`}
+                  className={`absolute bottom-0 -translate-x-1/2 inline-flex items-center justify-center min-w-[15px] h-[16px] px-[2.5px] rounded-[3.5px] font-mono text-[9.5px] font-bold leading-none bg-white/[0.20] border border-white/35 text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95)] transition-opacity ${
+                    isDimmed ? "opacity-20" : ""
+                  }`}
+                  style={{
+                    left: `${(key.centerX / 52) * 100}%`,
+                  }}
+                >
+                  {qwertyLabel}
+                </span>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* Centered Count-In Beat Overlay */}
