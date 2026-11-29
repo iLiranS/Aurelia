@@ -53,20 +53,27 @@ import { useViewStore } from "@/stores/useViewStore";
 import { useUpdateStore } from "@/stores/useUpdateStore";
 import { parseBackdropConfig } from "@/types/backdrop";
 
-const StudioUpdateCluster: React.FC = () => {
+const StudioUpdateCluster: React.FC<{ onClosePopover: () => void }> = ({
+  onClosePopover,
+}) => {
   const currentVersion = useUpdateStore((s) => s.currentVersion);
   const status = useUpdateStore((s) => s.status);
   const available = useUpdateStore((s) => s.available);
   const progressPct = useUpdateStore((s) => s.progressPct);
   const error = useUpdateStore((s) => s.error);
   const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
-  const downloadAndInstall = useUpdateStore((s) => s.downloadAndInstall);
   const restartToApply = useUpdateStore((s) => s.restartToApply);
+  const openAvailableReleaseNotes = useUpdateStore(
+    (s) => s.openAvailableReleaseNotes
+  );
+  const openInstalledReleaseNotes = useUpdateStore(
+    (s) => s.openInstalledReleaseNotes
+  );
 
   let tooltipText = "Check for updates";
   if (status === "checking") tooltipText = "Checking for updates…";
   else if (status === "up-to-date") tooltipText = "Up to date · Click to check again";
-  else if (status === "available" && available) tooltipText = `Download & install v${available.version}`;
+  else if (status === "available" && available) tooltipText = `View release notes & update to v${available.version}`;
   else if (status === "downloading") tooltipText = `Downloading update${progressPct !== null ? ` (${progressPct}%)` : ""}`;
   else if (status === "installing") tooltipText = "Installing update…";
   else if (status === "ready-to-restart") tooltipText = "Restart Aurelia to finish updating";
@@ -74,7 +81,8 @@ const StudioUpdateCluster: React.FC = () => {
 
   const handleAction = () => {
     if (status === "available") {
-      void downloadAndInstall();
+      onClosePopover();
+      openAvailableReleaseNotes();
     } else if (status === "ready-to-restart") {
       void restartToApply();
     } else {
@@ -89,9 +97,24 @@ const StudioUpdateCluster: React.FC = () => {
 
   return (
     <div className="flex items-center gap-1.5 shrink-0">
-      <span className="text-[10.5px] font-mono tabular-nums text-zinc-500">
-        v{currentVersion}
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={() => {
+              onClosePopover();
+              openInstalledReleaseNotes();
+            }}
+            className="text-[10.5px] font-mono tabular-nums text-zinc-500 hover:text-zinc-200 underline-offset-2 hover:underline cursor-pointer transition-colors"
+            aria-label={`View release notes for v${currentVersion}`}
+          >
+            v{currentVersion}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end">
+          <span>View release notes</span>
+        </TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -336,7 +359,7 @@ export const AppearancePopover: React.FC = () => {
             <span className="text-xs font-semibold text-zinc-200">
               Studio Settings
             </span>
-            <StudioUpdateCluster />
+            <StudioUpdateCluster onClosePopover={() => setPopoverOpen(false)} />
           </div>
 
           <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">

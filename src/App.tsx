@@ -8,6 +8,7 @@ import { TransportDock } from "@/components/hud/TransportDock";
 import { PianoStage } from "@/components/stage/PianoStage";
 import { ShortcutManagerDialog } from "@/components/hud/ShortcutManagerDialog";
 import { RecordingReviewDialog } from "@/components/hud/RecordingReviewDialog";
+import { ReleaseNotesDialog } from "@/components/hud/ReleaseNotesDialog";
 import { Toaster } from "@/components/ui/toast";
 import { usePersistSongSettings } from "@/hooks/usePersistSongSettings";
 import { useQwertyPiano } from "@/hooks/useQwertyPiano";
@@ -406,6 +407,9 @@ export const App: React.FC = () => {
 
         {/* Free Play Recording Review Dialog */}
         <RecordingReviewDialog />
+
+        {/* Release Notes & What's New Dialog */}
+        <ReleaseNotesDialog />
 
         {/* Top-Right Floating Toasts */}
         <Toaster />

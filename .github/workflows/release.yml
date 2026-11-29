@@ -32,6 +32,7 @@ jobs:
           cache: npm
 
       - name: Verify versions match across manifests
+        id: manifest
         shell: bash
         run: |
           node -e '
@@ -53,6 +54,20 @@ jobs:
             if (ref.startsWith("v") && `v${pkg}` !== ref) {
               console.error(`Tag ${ref} does not match manifest version v${pkg}!`);
               process.exit(1);
+            }
+            const notesList = JSON.parse(fs.readFileSync("./src/data/releaseNotes.json", "utf8"));
+            const entry = notesList.find((n) => n.version === pkg);
+            if (!entry || !Array.isArray(entry.highlights) || entry.highlights.length === 0) {
+              console.error(`Missing releaseNotes.json entry for version ${pkg}!`);
+              process.exit(1);
+            }
+            const lines = [];
+            if (entry.summary) lines.push(entry.summary, "");
+            for (const item of entry.highlights) lines.push(`- ${item}`);
+            const body = lines.join("\n");
+            const outPath = process.env.GITHUB_OUTPUT;
+            if (outPath) {
+              fs.appendFileSync(outPath, `release_body<<__RELEASE_NOTES_EOF__\n${body}\n__RELEASE_NOTES_EOF__\n`);
             }
           '
 
@@ -78,7 +93,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Aurelia v__VERSION__"
-          releaseBody: "See the assets below to download Aurelia, or update directly inside the app."
+          releaseBody: ${{ steps.manifest.outputs.release_body }}
           releaseDraft: true
           prerelease: false
           retryAttempts: 4

@@ -162,6 +162,13 @@ export const HomeExplorer: React.FC = () => {
     }
   }, [searchQuery, lastSearchedQuery, resetOnlineSearch, stopOnlinePreview]);
 
+  const handleFocusOnlineSearch = () => {
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
+  };
+
   useEffect(() => {
     const handleFocusSearch = () => {
       searchInputRef.current?.focus();
@@ -647,6 +654,18 @@ export const HomeExplorer: React.FC = () => {
                         <FolderPlus className="w-3.5 h-3.5 text-primary" />
                         <span>New Folder…</span>
                       </button>
+                      <div className="my-0.5 h-px bg-white/[0.06]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddMenuOpen(false);
+                          handleFocusOnlineSearch();
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-zinc-100 hover:bg-white/[0.05] cursor-pointer transition-colors"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-primary" />
+                        <span>Find MIDI Online…</span>
+                      </button>
                     </PopoverContent>
                   </Popover>
                 </>
@@ -656,12 +675,12 @@ export const HomeExplorer: React.FC = () => {
         </div>
 
         {/* Center: Search Pieces */}
-        <div className="group absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80 h-8 px-3 rounded-full liquid-glass-input hover:border-white/[0.14] hover:bg-white/[0.055] flex items-center gap-2 transition-all">
+        <div className="group absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80 h-8 px-3 rounded-full liquid-glass-input hover:border-white/[0.14] hover:bg-white/[0.055] flex items-center gap-1.5 transition-all">
           <Search className="w-3.5 h-3.5 text-zinc-400 group-focus-within:text-primary transition-colors shrink-0 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
-            placeholder="Search pieces..."
+            placeholder="Search pieces or online..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -680,13 +699,33 @@ export const HomeExplorer: React.FC = () => {
             className="flex-1 min-w-0 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
           />
           {searchQuery ? (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="p-0.5 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-              aria-label="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <>
+              {trimmedSearch.length >= 2 &&
+                !isOnlineQueryCurrent &&
+                !isSearchingOnline && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setDismissedWarnings(false);
+                      void runOnlineSearch(searchQuery);
+                    }}
+                    className="h-5 px-1.5 rounded-full liquid-glass-accent text-[10px] font-medium text-primary flex items-center gap-1 hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0"
+                    aria-label={`Search online for ${trimmedSearch}`}
+                  >
+                    <Globe className="w-2.5 h-2.5 shrink-0" />
+                    <span>Online</span>
+                    <span className="opacity-70">↵</span>
+                  </button>
+                )}
+              <button
+                onClick={() => setSearchQuery("")}
+                className="p-0.5 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </>
           ) : (
             <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-white/[0.04] border border-white/[0.08] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
               {isMac ? "⌘K" : "Ctrl+K"}
@@ -965,6 +1004,14 @@ export const HomeExplorer: React.FC = () => {
                   <FolderOpen className={`w-4 h-4 ${rootFolder ? "text-zinc-400" : "text-primary"}`} />
                   <span>{rootFolder ? "Change Folder" : "Select MIDI Folder"}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleFocusOnlineSearch}
+                  className="px-4 py-2 rounded-xl liquid-glass-btn text-xs font-medium text-zinc-200 hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-lg active:scale-95"
+                >
+                  <Globe className="w-4 h-4 text-primary" />
+                  <span>Search Online</span>
+                </button>
               </div>
             </div>
           ) : (
@@ -1022,14 +1069,24 @@ export const HomeExplorer: React.FC = () => {
                       ? "No pieces directly in this folder."
                       : "This folder is empty."}
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleAddMidi}
-                    className="px-3.5 py-1.5 rounded-xl liquid-glass-accent text-xs font-medium text-primary inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-                  >
-                    <FilePlus className="w-3.5 h-3.5 text-primary" />
-                    <span>Add MIDI</span>
-                  </button>
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleAddMidi}
+                      className="px-3.5 py-1.5 rounded-xl liquid-glass-accent text-xs font-medium text-primary inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                    >
+                      <FilePlus className="w-3.5 h-3.5 text-primary" />
+                      <span>Add MIDI</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFocusOnlineSearch}
+                      className="px-3.5 py-1.5 rounded-xl liquid-glass-btn text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                    >
+                      <Globe className="w-3.5 h-3.5 text-primary" />
+                      <span>Find Online</span>
+                    </button>
+                  </div>
                 </div>
               ) : layoutMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">

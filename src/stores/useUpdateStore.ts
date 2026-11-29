@@ -1,6 +1,14 @@
 import { create } from "zustand";
 import type { Update } from "@tauri-apps/plugin-updater";
-import { audioPause, audioStopPreview, isTauri } from "@/services/tauriApi";
+import {
+  audioPause,
+  audioStopPreview,
+  getAppSetting,
+  getRootFolder,
+  isTauri,
+  setAppSetting,
+} from "@/services/tauriApi";
+import { compareSemver, getReleaseNote } from "@/data/releaseNotes";
 import { useToastStore } from "@/components/ui/toast";
 
 export type UpdateStatus =
@@ -19,6 +27,13 @@ export interface AvailableUpdateMeta {
   body: string | null;
 }
 
+export type ReleaseNotesModalMode = "available" | "installed";
+
+export interface ReleaseNotesModalState {
+  mode: ReleaseNotesModalMode;
+  version: string;
+}
+
 export interface UpdateState {
   currentVersion: string;
   status: UpdateStatus;
@@ -29,21 +44,29 @@ export interface UpdateState {
   progressPct: number | null;
   error: string | null;
   lastCheckedAt: number | null;
+  releaseNotesModal: ReleaseNotesModalState | null;
 
   initCurrentVersion: () => Promise<void>;
   checkForUpdates: (opts?: { silent?: boolean }) => Promise<void>;
   downloadAndInstall: () => Promise<void>;
   restartToApply: () => Promise<void>;
   dismissBanner: () => void;
+  openAvailableReleaseNotes: () => void;
+  openInstalledReleaseNotes: (version?: string) => void;
+  closeReleaseNotesModal: () => void;
+  checkPostUpdateReleaseNotes: () => Promise<void>;
 }
 
 const FALLBACK_APP_VERSION = "0.1.2";
+const LAST_SEEN_VERSION_SETTING_KEY = "last_seen_version_v1";
+const LAST_SEEN_VERSION_LOCAL_KEY = "aurelia:last_seen_version_v1";
 
 // Held outside Zustand state so the Tauri Resource handle is never serialized
 // and can be closed cleanly before replacement.
 let pendingUpdate: Update | null = null;
 let startupCheckTriggered = false;
 let versionInitialized = false;
+let postUpdateCheckTriggered = false;
 
 async function closePendingUpdate(): Promise<void> {
   const prev = pendingUpdate;
@@ -63,6 +86,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   progressPct: null,
   error: null,
   lastCheckedAt: null,
+  releaseNotesModal: null,
 
   initCurrentVersion: async () => {
     if (versionInitialized || !isTauri) return;
@@ -243,6 +267,92 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       set({ dismissedVersion: version });
     }
   },
+
+  openAvailableReleaseNotes: () => {
+    const available = get().available;
+    if (!available) return;
+    set({
+      releaseNotesModal: {
+        mode: "available",
+        version: available.version,
+      },
+    });
+  },
+
+  openInstalledReleaseNotes: (version) => {
+    set({
+      releaseNotesModal: {
+        mode: "installed",
+        version: version ?? get().currentVersion,
+      },
+    });
+  },
+
+  closeReleaseNotesModal: () => {
+    set({ releaseNotesModal: null });
+  },
+
+  checkPostUpdateReleaseNotes: async () => {
+    if (postUpdateCheckTriggered) return;
+    postUpdateCheckTriggered = true;
+
+    await get().initCurrentVersion();
+    const currentVersion = get().currentVersion;
+
+    const saveLastSeen = async (version: string) => {
+      try {
+        if (isTauri) {
+          await setAppSetting(LAST_SEEN_VERSION_SETTING_KEY, version);
+        } else if (typeof localStorage !== "undefined") {
+          localStorage.setItem(LAST_SEEN_VERSION_LOCAL_KEY, version);
+        }
+      } catch {
+        // Ignore storage errors so startup never blocks.
+      }
+    };
+
+    let lastSeen: string | null = null;
+    try {
+      if (isTauri) {
+        lastSeen = await getAppSetting(LAST_SEEN_VERSION_SETTING_KEY);
+      } else if (typeof localStorage !== "undefined") {
+        lastSeen = localStorage.getItem(LAST_SEEN_VERSION_LOCAL_KEY);
+      }
+    } catch {
+      return;
+    }
+
+    if (!lastSeen) {
+      await saveLastSeen(currentVersion);
+      if (isTauri) {
+        const [existingRoot, existingAppearance] = await Promise.all([
+          getRootFolder().catch(() => null),
+          getAppSetting("appearance_v1").catch(() => null),
+        ]);
+        if ((existingRoot || existingAppearance) && getReleaseNote(currentVersion)) {
+          set({
+            releaseNotesModal: {
+              mode: "installed",
+              version: currentVersion,
+            },
+          });
+        }
+      }
+      return;
+    }
+
+    if (compareSemver(currentVersion, lastSeen) > 0) {
+      await saveLastSeen(currentVersion);
+      if (getReleaseNote(currentVersion)) {
+        set({
+          releaseNotesModal: {
+            mode: "installed",
+            version: currentVersion,
+          },
+        });
+      }
+    }
+  },
 }));
 
 /**
@@ -253,7 +363,10 @@ export function scheduleStartupUpdateCheck(): void {
   if (startupCheckTriggered || !isTauri) return;
   startupCheckTriggered = true;
 
-  void useUpdateStore.getState().initCurrentVersion();
+  void useUpdateStore
+    .getState()
+    .initCurrentVersion()
+    .then(() => useUpdateStore.getState().checkPostUpdateReleaseNotes());
   window.setTimeout(() => {
     void useUpdateStore.getState().checkForUpdates({ silent: true });
   }, 3000);

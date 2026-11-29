@@ -15,9 +15,11 @@ export const UpdateActionButton: React.FC = () => {
   const available = useUpdateStore((s) => s.available);
   const dismissedVersion = useUpdateStore((s) => s.dismissedVersion);
   const progressPct = useUpdateStore((s) => s.progressPct);
-  const downloadAndInstall = useUpdateStore((s) => s.downloadAndInstall);
   const restartToApply = useUpdateStore((s) => s.restartToApply);
   const dismissBanner = useUpdateStore((s) => s.dismissBanner);
+  const openAvailableReleaseNotes = useUpdateStore(
+    (s) => s.openAvailableReleaseNotes
+  );
 
   const isActiveTransfer =
     status === "downloading" ||
@@ -102,9 +104,9 @@ export const UpdateActionButton: React.FC = () => {
         <div className="h-7 rounded-lg liquid-glass-accent flex items-center text-xs text-primary shadow-sm overflow-hidden">
           <button
             type="button"
-            onClick={() => void downloadAndInstall()}
+            onClick={openAvailableReleaseNotes}
             className="h-full pl-2.5 pr-1.5 flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
-            aria-label={`Download and install Aurelia v${available.version}`}
+            aria-label={`View release notes and update to Aurelia v${available.version}`}
           >
             <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
             <span className="font-medium whitespace-nowrap">
@@ -127,7 +129,7 @@ export const UpdateActionButton: React.FC = () => {
       <TooltipContent side="bottom" align="end" className="max-w-xs">
         <div className="space-y-0.5">
           <div className="font-medium text-zinc-100">
-            Update to Aurelia v{available.version}
+            Update available: v{available.version} · Click for release notes
           </div>
           {notesPreview && (
             <p className="text-[11px] text-zinc-400 leading-snug">

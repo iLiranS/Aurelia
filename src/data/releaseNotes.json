@@ -1,0 +1,12 @@
+[
+  {
+    "version": "0.1.2",
+    "date": "2026-11-29",
+    "summary": "In-app auto-updates and online MIDI search.",
+    "highlights": [
+      "Added automatic in-app update checking, download progress, and one-click restart.",
+      "Added Online MIDI Search across BitMidi, Internet Archive, and Mutopia Project with instant audio preview.",
+      "Improved library folder navigation and stage visual polish."
+    ]
+  }
+]
