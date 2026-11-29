@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TopBar } from "@/components/hud/TopBar";
+import { MacTitlebar } from "@/components/hud/MacTitlebar";
 import { HomeExplorer } from "@/components/home/HomeExplorer";
 import { TransportDock } from "@/components/hud/TransportDock";
 import { PianoStage } from "@/components/stage/PianoStage";
@@ -388,6 +389,7 @@ export const App: React.FC = () => {
             performanceMode ? "opacity-0 pointer-events-none" : "opacity-100"
           }`}
         >
+          <MacTitlebar />
           <TopBar />
           {viewMode === "home" && <HomeExplorer />}
           {viewMode === "song" && <TransportDock />}

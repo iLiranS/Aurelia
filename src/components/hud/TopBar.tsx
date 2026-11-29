@@ -13,6 +13,7 @@ import { useViewStore } from "@/stores/useViewStore";
 import { playbackClock } from "@/engine/playbackClock";
 import { metronomeEngine } from "@/engine/metronome";
 import { audioPause, audioStopPreview } from "@/services/tauriApi";
+import { isMac } from "@/types/shortcuts";
 
 export const TopBar: React.FC = () => {
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
@@ -49,7 +50,9 @@ export const TopBar: React.FC = () => {
   }
 
   return (
-    <header className="fixed top-2.5 left-0 right-0 h-10 z-20 flex items-center justify-between px-4 pointer-events-none select-none">
+    <header
+      className={`fixed ${isMac ? "top-8" : "top-2.5"} left-0 right-0 h-10 z-20 flex items-center justify-between px-4 pointer-events-none select-none`}
+    >
       {/* Left section: Return to Library + Active Piece Title / Free Play Indicator */}
       <div className="flex items-center gap-2 pointer-events-auto min-w-0">
         <Tooltip>

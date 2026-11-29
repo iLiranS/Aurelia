@@ -11,6 +11,7 @@ import {
   startPlaybackWithOptionalCountIn,
 } from "@/stores/usePlaybackStore";
 import { useShortcutStore } from "@/stores/useShortcutStore";
+import { isMac } from "@/types/shortcuts";
 import { playbackClock } from "@/engine/playbackClock";
 import { audioPause, audioSeek } from "@/services/tauriApi";
 
@@ -58,7 +59,7 @@ export const TransportDock: React.FC = () => {
   return (
     <nav
       aria-label="Playback Controls"
-      className="fixed top-2.5 h-10 left-1/2 -translate-x-1/2 z-30 flex items-center select-none pointer-events-auto"
+      className={`fixed ${isMac ? "top-8" : "top-2.5"} h-10 left-1/2 -translate-x-1/2 z-30 flex items-center select-none pointer-events-auto`}
     >
       {/* Floating Smoked Obsidian Glass Dock */}
       <div className="flex items-center gap-2 sm:gap-2.5 px-2.5 py-1 liquid-glass-dock rounded-full">

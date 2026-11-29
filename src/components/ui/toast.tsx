@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { create } from "zustand";
+import { isMac } from "@/types/shortcuts";
 import {
   Volume2,
   Volume1,
@@ -132,7 +133,7 @@ export const Toaster: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed top-12 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none select-none"
+      className={`fixed ${isMac ? "top-[4.5rem]" : "top-12"} right-4 z-50 flex flex-col items-end gap-2 pointer-events-none select-none`}
     >
       {toasts.map((t) => (
         <div

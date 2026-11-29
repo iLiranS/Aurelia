@@ -530,7 +530,11 @@ export const HomeExplorer: React.FC = () => {
   );
 
   return (
-    <div className="fixed top-0 left-0 right-0 bottom-[18vh] z-10 bg-gradient-to-b from-[#09090b]/84 via-[#09090b]/78 to-[#09090b]/58 flex flex-col select-none overflow-hidden">
+    <div
+      className={`fixed top-0 left-0 right-0 bottom-[18vh] z-10 bg-gradient-to-b from-[#09090b]/84 via-[#09090b]/78 to-[#09090b]/58 flex flex-col select-none overflow-hidden ${
+        isMac ? "pt-7" : ""
+      }`}
+    >
       {/* Transparent Floating Topbar */}
       <div className="relative h-12 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
         {/* Left: Root Folder Breadcrumbs & Dedicated Add MIDI / New Folder Buttons */}
@@ -652,8 +656,8 @@ export const HomeExplorer: React.FC = () => {
         </div>
 
         {/* Center: Search Pieces */}
-        <div className="absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500 pointer-events-none" />
+        <div className="group absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80 h-8 px-3 rounded-full liquid-glass-input hover:border-white/[0.14] hover:bg-white/[0.055] flex items-center gap-2 transition-all">
+          <Search className="w-3.5 h-3.5 text-zinc-400 group-focus-within:text-primary transition-colors shrink-0 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
@@ -673,16 +677,20 @@ export const HomeExplorer: React.FC = () => {
                 }
               }
             }}
-            className="w-full h-8 pl-8 pr-8 text-xs rounded-full liquid-glass-input text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-all"
+            className="flex-1 min-w-0 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
           />
-          {searchQuery && (
+          {searchQuery ? (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+              className="p-0.5 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
               aria-label="Clear search"
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          ) : (
+            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-white/[0.04] border border-white/[0.08] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
+              {isMac ? "⌘K" : "Ctrl+K"}
+            </kbd>
           )}
         </div>
 

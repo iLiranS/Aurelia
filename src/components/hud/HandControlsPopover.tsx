@@ -298,8 +298,8 @@ export const HandControlsPopover: React.FC = () => {
                 <span className="text-[10px] text-zinc-500">Per-track Hand</span>
               </div>
 
-              <ScrollArea className="max-h-44 pr-1">
-                <div className="space-y-1.5">
+              <ScrollArea className="max-h-44" type="auto">
+                <div className={`space-y-1.5 ${activeSong.tracks.length > 3 ? "pr-2.5" : ""}`}>
                   {activeSong.tracks.map((track) => {
                     const currentRole = trackHands[track.trackIndex] || track.defaultHand || "right";
 
