@@ -3,6 +3,7 @@ import { Keyboard, Maximize2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AppearancePopover } from "@/components/hud/AppearancePopover";
 import { MidiDevicePopover } from "@/components/hud/MidiDevicePopover";
+import { UpdateActionButton } from "@/components/hud/UpdateActionButton";
 import { useShortcutStore } from "@/stores/useShortcutStore";
 import { useViewStore } from "@/stores/useViewStore";
 
@@ -19,6 +20,9 @@ export const AppActionButtons: React.FC<AppActionButtonsProps> = ({ mode }) => {
 
   return (
     <div className="flex items-center gap-1.5 pointer-events-auto shrink-0">
+      {/* Dismissible In-App Auto-Update Pill */}
+      <UpdateActionButton />
+
       {/* Full-Screen Free-Play Button (Only visible on Home) */}
       {mode === "home" && (
         <Tooltip>

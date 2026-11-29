@@ -22,6 +22,7 @@ import { useThemeStore } from "@/stores/useThemeStore";
 import { useSoundStore } from "@/stores/useSoundStore";
 import { useMidiStore } from "@/stores/useMidiStore";
 import { useBackgroundStore } from "@/stores/useBackgroundStore";
+import { scheduleStartupUpdateCheck } from "@/stores/useUpdateStore";
 import type { MidiDeviceInfo, MidiLiveEventPayload } from "@/types/midi";
 import { activeNotes } from "@/engine/activeNotes";
 import { applyAppThemeColor } from "@/themes/themeColor";
@@ -98,6 +99,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     applyAppThemeColor(rightHandColor);
   }, [rightHandColor]);
+
+  // Schedule non-blocking once-per-launch silent update check ~3s after mount
+  useEffect(() => {
+    scheduleStartupUpdateCheck();
+  }, []);
 
   // Dynamically update window title in real time (e.g., Aurelia - Song Name in song view)
   useEffect(() => {

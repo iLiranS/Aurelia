@@ -11,7 +11,7 @@ import type {
   SavedOnlineMidiResult,
 } from "@/types/online";
 
-const isTauri =
+export const isTauri =
   typeof window !== "undefined" &&
   Boolean(
     (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__

@@ -20,6 +20,11 @@ import {
   Rows3,
   Trash2,
   Activity,
+  RefreshCw,
+  ArrowDownToLine,
+  Check,
+  AlertCircle,
+  RotateCcw,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -45,7 +50,130 @@ import {
 import { useSoundStore } from "@/stores/useSoundStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useViewStore } from "@/stores/useViewStore";
+import { useUpdateStore } from "@/stores/useUpdateStore";
 import { parseBackdropConfig } from "@/types/backdrop";
+
+const StudioUpdateCluster: React.FC = () => {
+  const currentVersion = useUpdateStore((s) => s.currentVersion);
+  const status = useUpdateStore((s) => s.status);
+  const available = useUpdateStore((s) => s.available);
+  const progressPct = useUpdateStore((s) => s.progressPct);
+  const error = useUpdateStore((s) => s.error);
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
+  const downloadAndInstall = useUpdateStore((s) => s.downloadAndInstall);
+  const restartToApply = useUpdateStore((s) => s.restartToApply);
+
+  let tooltipText = "Check for updates";
+  if (status === "checking") tooltipText = "Checking for updates…";
+  else if (status === "up-to-date") tooltipText = "Up to date · Click to check again";
+  else if (status === "available" && available) tooltipText = `Download & install v${available.version}`;
+  else if (status === "downloading") tooltipText = `Downloading update${progressPct !== null ? ` (${progressPct}%)` : ""}`;
+  else if (status === "installing") tooltipText = "Installing update…";
+  else if (status === "ready-to-restart") tooltipText = "Restart Aurelia to finish updating";
+  else if (status === "error") tooltipText = error ? `Update check failed: ${error}` : "Update check failed · Click to retry";
+
+  const handleAction = () => {
+    if (status === "available") {
+      void downloadAndInstall();
+    } else if (status === "ready-to-restart") {
+      void restartToApply();
+    } else {
+      void checkForUpdates({ silent: false });
+    }
+  };
+
+  const isBusy =
+    status === "checking" ||
+    status === "downloading" ||
+    status === "installing";
+
+  return (
+    <div className="flex items-center gap-1.5 shrink-0">
+      <span className="text-[10.5px] font-mono tabular-nums text-zinc-500">
+        v{currentVersion}
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleAction}
+            disabled={isBusy}
+            aria-label={
+              status === "available"
+                ? `Update to v${available?.version ?? ""}`
+                : status === "ready-to-restart"
+                ? "Restart to apply update"
+                : "Check for updates"
+            }
+            className={`h-5 px-1.5 rounded-md flex items-center gap-1 text-[10px] font-medium transition-all cursor-pointer disabled:cursor-default ${
+              status === "available" || status === "ready-to-restart"
+                ? "liquid-glass-accent text-primary hover:text-white"
+                : status === "downloading" || status === "installing"
+                ? "liquid-glass-accent text-primary"
+                : status === "error"
+                ? "liquid-glass-btn text-amber-300/90 hover:text-amber-200 border-amber-400/25"
+                : "liquid-glass-btn text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            {status === "checking" && (
+              <>
+                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                <span>Checking</span>
+              </>
+            )}
+            {status === "up-to-date" && (
+              <>
+                <Check className="w-2.5 h-2.5 text-emerald-400" />
+                <span className="text-zinc-300">Up to date</span>
+              </>
+            )}
+            {status === "available" && available && (
+              <>
+                <ArrowDownToLine className="w-2.5 h-2.5" />
+                <span>Update v{available.version}</span>
+              </>
+            )}
+            {status === "downloading" && (
+              <>
+                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                <span className="font-mono tabular-nums">
+                  {progressPct !== null ? `${progressPct}%` : "Downloading…"}
+                </span>
+              </>
+            )}
+            {status === "installing" && (
+              <>
+                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                <span>Installing…</span>
+              </>
+            )}
+            {status === "ready-to-restart" && (
+              <>
+                <RotateCcw className="w-2.5 h-2.5" />
+                <span>Restart</span>
+              </>
+            )}
+            {status === "error" && (
+              <>
+                <AlertCircle className="w-2.5 h-2.5" />
+                <span>Retry</span>
+              </>
+            )}
+            {status === "idle" && (
+              <>
+                <RefreshCw className="w-2.5 h-2.5" />
+                <span>Check</span>
+              </>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" align="end" className="max-w-xs">
+          <span>{tooltipText}</span>
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
+};
 
 type SettingsTab = "graphics" | "sound" | "practice";
 
@@ -204,10 +332,11 @@ export const AppearancePopover: React.FC = () => {
       >
         {/* Header + 3-Tab Segmented Bar */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-zinc-200">
               Studio Settings
             </span>
+            <StudioUpdateCluster />
           </div>
 
           <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
