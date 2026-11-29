@@ -1,12 +1,12 @@
 [
   {
-    "version": "0.1.2",
+    "version": "0.1.3",
     "date": "2026-11-29",
-    "summary": "In-app auto-updates and online MIDI search.",
+    "summary": "Smoother playback timing, refined VFX & backdrop controls, and in-app release notes.",
     "highlights": [
-      "Added automatic in-app update checking, download progress, and one-click restart.",
-      "Added Online MIDI Search across BitMidi, Internet Archive, and Mutopia Project with instant audio preview.",
-      "Improved library folder navigation and stage visual polish."
+      "Smoothed playback clock synchronization with monotonic drift correction to eliminate visual jitter.",
+      "Refined VFX layer controls, added the Ink backdrop filter, and modernized search shortcut badges.",
+      "Added an in-app What's New dialog for release notes and improved Online MIDI Search discoverability."
     ]
   }
 ]

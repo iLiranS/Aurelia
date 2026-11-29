@@ -32,7 +32,7 @@ const PRESET_OPTIONS: ReadonlyArray<{ id: BackdropPresetId; label: string }> = [
 const FILTER_OPTIONS: ReadonlyArray<{ id: ImageFilterId; label: string }> = [
   { id: "clean", label: "Clean" },
   { id: "frosted", label: "Frosted" },
-  { id: "dream", label: "Dream" },
+  { id: "ink", label: "Ink" },
   { id: "duotone", label: "Duotone" },
   { id: "halftone", label: "Halftone" },
   { id: "prism", label: "Prism" },

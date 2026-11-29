@@ -5,7 +5,7 @@ export type BackdropPresetId = "aurora" | "liquid-silk" | "starfield";
 export type ImageFilterId =
   | "clean"
   | "frosted"
-  | "dream"
+  | "ink"
   | "duotone"
   | "halftone"
   | "prism";
@@ -46,14 +46,15 @@ const VALID_PRESETS = new Set<BackdropPresetId>([
 const VALID_FILTERS = new Set<ImageFilterId>([
   "clean",
   "frosted",
-  "dream",
+  "ink",
   "duotone",
   "halftone",
   "prism",
 ]);
 
 const LEGACY_FILTER_MIGRATION: Record<string, ImageFilterId> = {
-  reeded: "dream",
+  reeded: "ink",
+  dream: "ink",
   "night-film": "duotone",
   "crt-split": "prism",
 };

@@ -10,7 +10,7 @@ export const BACKDROP_PRESET_INDEX: Record<BackdropPresetId, number> = {
 export const IMAGE_FILTER_INDEX: Record<ImageFilterId, number> = {
   clean: 0,
   frosted: 1,
-  dream: 2,
+  ink: 2,
   duotone: 3,
   halftone: 4,
   prism: 5,
@@ -250,21 +250,24 @@ void main() {
     col = clamp(col + frost, 0.0, 1.0);
     col = mix(cleanCol, col, smoothstep(0.0, 0.08, strength));
   } else if (uFilter == 2 && strength > 0.001) {
-    // Dream (Orton Glow): soft ethereal highlight bloom that swells subtly with played keys
+    // Ink (Glowing Line-Art): 4-tap mip-filtered contour detection tinted in theme colors
     float reactEnergy = uEnergy * uReactive;
-    float spread = (0.011 + reactEnergy * 0.004) * strength;
-    float bloomLod = 2.6 * strength;
-    vec3 glow = texture2D(uTex, uv, bloomLod).rgb * 0.36;
-    glow += texture2D(uTex, clamp(uv + vec2(spread, spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
-    glow += texture2D(uTex, clamp(uv + vec2(-spread, spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
-    glow += texture2D(uTex, clamp(uv + vec2(spread, -spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
-    glow += texture2D(uTex, clamp(uv + vec2(-spread, -spread * uStageAspect), 0.001, 0.999), bloomLod).rgb * 0.16;
-    float lum = dot(glow, vec3(0.299, 0.587, 0.114));
-    vec3 softGlow = glow * smoothstep(0.18, 0.92, lum);
-    vec3 screenBlend = 1.0 - (1.0 - art) * (1.0 - softGlow * (0.78 + reactEnergy * 0.22));
-    col = mix(art, screenBlend, 0.82 * strength);
-    col += mix(softGlow, keyHit.rgb, 0.55) * keyReveal * (0.28 * strength);
-    col = clamp(col, 0.0, 1.0);
+    vec2 stepUv = vec2(0.0022, 0.0022 * uStageAspect);
+    float edgeLod = 0.75;
+    vec3 cL = texture2D(uTex, clamp(uv - vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
+    vec3 cR = texture2D(uTex, clamp(uv + vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
+    vec3 cD = texture2D(uTex, clamp(uv - vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
+    vec3 cU = texture2D(uTex, clamp(uv + vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
+    vec3 lumaW = vec3(0.299, 0.587, 0.114);
+    float gx = dot(cR, lumaW) - dot(cL, lumaW);
+    float gy = dot(cU, lumaW) - dot(cD, lumaW);
+    float edge = length(vec2(gx, gy));
+    float ink = smoothstep(0.055, 0.26, edge);
+    vec3 darkPaper = mix(uBgColor * 1.15, art * 0.42, 0.48);
+    vec3 strokeCol = mix(handAccent, mix(art, vec3(1.0), 0.35), 0.35);
+    vec3 inked = darkPaper + strokeCol * ink * (0.95 + reactEnergy * 0.28);
+    inked += keyHit.rgb * keyReveal * (0.18 + ink * 0.65);
+    col = clamp(mix(art, inked, strength), 0.0, 1.0);
   } else if (uFilter == 3 && strength > 0.001) {
     // Duotone: theme-synced split-tone wash; played keys paint original color back in
     float lum = dot(art, vec3(0.299, 0.587, 0.114));
