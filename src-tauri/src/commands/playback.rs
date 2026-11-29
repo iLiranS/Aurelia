@@ -234,7 +234,9 @@ pub fn audio_start_preview(
 #[tauri::command]
 pub fn audio_stop_preview(
     engine: State<'_, AudioEngineHandle>,
+    cache: State<'_, Arc<crate::online::cache::PreviewCache>>,
 ) -> Result<(), String> {
+    cache.set_active_preview(None);
     engine.send(AudioCommand::StopPreview)
 }
 

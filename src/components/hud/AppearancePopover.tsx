@@ -36,6 +36,7 @@ import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { useThemeStore, THEME_PRESETS, type VfxPreset } from "@/stores/useThemeStore";
 import { BackgroundPicker } from "@/components/hud/BackgroundPicker";
+import { VolumeControls } from "@/components/hud/QuickVolumePopover";
 import {
   QWERTY_MIN_BASE_MIDI,
   QWERTY_MAX_BASE_MIDI,
@@ -508,6 +509,11 @@ export const AppearancePopover: React.FC = () => {
                 )}
               </div>
             </div>
+
+            <Separator className="bg-white/[0.08]" />
+
+            {/* Song / Preview & Keyboard Volumes */}
+            <VolumeControls showSong songLabel="Song / Preview" />
 
             <Separator className="bg-white/[0.08]" />
 

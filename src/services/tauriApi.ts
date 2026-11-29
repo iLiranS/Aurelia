@@ -2,6 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import type { HandRole, MidiDeviceInfo, ParsedSong, SongSettings, SongSummary, SoundProfile, SoundFontInfo } from "@/types/midi";
 import type { BackgroundImageInfo } from "@/types/backdrop";
 import type { RecordedNoteEvent, RecordedSustainEvent } from "@/stores/useRecordingStore";
+import type {
+  CachedPreviewInfo,
+  OnlineMidiResult,
+  OnlineSearchResponse,
+  OnlineSourceId,
+  OnlineSourceInfo,
+  SavedOnlineMidiResult,
+} from "@/types/online";
 
 const isTauri =
   typeof window !== "undefined" &&
@@ -482,4 +490,67 @@ export async function pickBackgroundImage(): Promise<string | null> {
     console.warn("Background image picker error:", err);
   }
   return null;
+}
+
+// Online MIDI Search & Preview Cache APIs
+export async function onlineListSources(): Promise<OnlineSourceInfo[]> {
+  if (!isTauri) return [];
+  return await invoke<OnlineSourceInfo[]>("online_list_sources");
+}
+
+export async function onlineSearch(
+  query: string,
+  sourceFilter: OnlineSourceId | "all",
+  perSourceLimit?: number
+): Promise<OnlineSearchResponse> {
+  if (!isTauri) {
+    return { searchId: 0, query, results: [], sourceStatuses: [] };
+  }
+  return await invoke<OnlineSearchResponse>("online_search", {
+    query,
+    sourceFilter: sourceFilter === "all" ? null : sourceFilter,
+    perSourceLimit: perSourceLimit ?? null,
+  });
+}
+
+export async function onlineCancelSearch(): Promise<void> {
+  if (!isTauri) return;
+  await invoke("online_cancel_search");
+}
+
+export async function onlinePreparePreview(
+  item: OnlineMidiResult
+): Promise<CachedPreviewInfo> {
+  if (!isTauri) {
+    throw new Error("Online preview requires the desktop app");
+  }
+  return await invoke<CachedPreviewInfo>("online_prepare_preview", { item });
+}
+
+export async function onlineSaveToLibrary(
+  item: OnlineMidiResult,
+  targetFolderRelative: string
+): Promise<SavedOnlineMidiResult> {
+  if (!isTauri) {
+    throw new Error("Saving to library requires the desktop app");
+  }
+  return await invoke<SavedOnlineMidiResult>("online_save_to_library", {
+    item,
+    targetFolderRelative,
+  });
+}
+
+export async function onlineClearPreviewCache(): Promise<number> {
+  if (!isTauri) return 0;
+  return await invoke<number>("online_clear_preview_cache");
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauri) {
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+    return;
+  }
+  await invoke("open_external_url", { url });
 }

@@ -525,9 +525,7 @@ fn process_audio_block(
             }
             AudioCommand::SetSongVolume(vol) => {
                 sequencer.song_volume = vol.clamp(0.0, 1.0);
-                if !*is_preview_mode {
-                    backend.control_change(0, 7, volume_to_cc7(sequencer.song_volume));
-                }
+                backend.control_change(0, 7, volume_to_cc7(sequencer.song_volume));
             }
             AudioCommand::SetLiveVolume(vol) => {
                 sequencer.live_volume = vol.clamp(0.0, 1.0);
@@ -584,7 +582,7 @@ fn process_audio_block(
                 *is_preview_mode = true;
                 *preview_end_sec = start_sec + duration_sec;
                 backend.all_notes_off();
-                backend.control_change(0, 7, 127);
+                backend.control_change(0, 7, volume_to_cc7(sequencer.song_volume));
                 let preview_settings = SongSettings::default();
                 let max_dur = if events.is_empty() {
                     0.0
@@ -643,12 +641,7 @@ fn process_audio_block(
             AudioCommand::SwapBackend(new_backend) => {
                 backend.all_notes_off();
                 let old = std::mem::replace(backend, new_backend);
-                let ch0_cc7 = if *is_preview_mode {
-                    127
-                } else {
-                    volume_to_cc7(sequencer.song_volume)
-                };
-                backend.control_change(0, 7, ch0_cc7);
+                backend.control_change(0, 7, volume_to_cc7(sequencer.song_volume));
                 backend.control_change(1, 7, volume_to_cc7(sequencer.live_volume));
                 let _ = drop_tx.try_send(old);
             }

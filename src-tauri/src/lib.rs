@@ -6,11 +6,15 @@ pub mod audio;
 pub mod commands;
 pub mod library;
 pub mod midi;
+pub mod online;
 
 use audio::engine::start_audio_engine;
 use library::db::LibraryDb;
 use library::scanner::FolderWatcherManager;
 use midi::input::MidiInputManager;
+use online::cache::PreviewCache;
+use online::manager::OnlineSearchManager;
+use online::sources::default_adapters;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -74,10 +78,25 @@ pub fn run() {
             let _ = MidiInputManager::list_devices();
             MidiInputManager::start_hotplug_watcher(midi_manager.clone(), app.handle().clone());
 
+            let app_cache_dir = app
+                .path()
+                .app_cache_dir()
+                .expect("Failed to resolve app cache directory");
+            let preview_cache = Arc::new(
+                PreviewCache::new(app_cache_dir.join("online-previews"))
+                    .expect("Failed to initialize online preview cache"),
+            );
+            let online_manager = Arc::new(
+                OnlineSearchManager::new(default_adapters(app_cache_dir.join("online-indexes")))
+                    .expect("Failed to initialize online search manager"),
+            );
+
             app.manage(db);
             app.manage(Mutex::new(watcher_mgr));
             app.manage(audio_handle);
             app.manage(midi_manager);
+            app.manage(online_manager);
+            app.manage(preview_cache);
 
             Ok(())
         })
@@ -136,6 +155,13 @@ pub fn run() {
             commands::recording::export_midi_copy,
             commands::recording::export_song_audio,
             commands::recording::export_freeplay_audio,
+            commands::online::online_list_sources,
+            commands::online::online_search,
+            commands::online::online_cancel_search,
+            commands::online::online_prepare_preview,
+            commands::online::online_save_to_library,
+            commands::online::online_clear_preview_cache,
+            commands::online::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running aurelia application");

@@ -7,12 +7,19 @@ import { usePlaybackStore } from "@/stores/usePlaybackStore";
 import { useViewStore } from "@/stores/useViewStore";
 import { audioSetLiveVolume, audioSetSongVolume } from "@/services/tauriApi";
 
-export const QuickVolumePopover: React.FC = () => {
+interface VolumeControlsProps {
+  showSong?: boolean;
+  songLabel?: string;
+}
+
+export const VolumeControls: React.FC<VolumeControlsProps> = ({
+  showSong = true,
+  songLabel = "Song",
+}) => {
   const songVolume = usePlaybackStore((s) => s.songVolume);
   const setSongVolume = usePlaybackStore((s) => s.setSongVolume);
   const liveVolume = usePlaybackStore((s) => s.liveVolume);
   const setLiveVolume = usePlaybackStore((s) => s.setLiveVolume);
-  const viewMode = useViewStore((s) => s.viewMode);
 
   const lastSongRef = useRef<number>(songVolume > 0 ? songVolume : 1.0);
   const lastLiveRef = useRef<number>(liveVolume > 0 ? liveVolume : 1.0);
@@ -47,6 +54,92 @@ export const QuickVolumePopover: React.FC = () => {
     }
   };
 
+  return (
+    <div className="space-y-2.5">
+      {showSong && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+              {songLabel}
+            </span>
+            <span className="text-[11px] text-zinc-400 tabular-nums font-mono">
+              {Math.round(songVolume * 100)}%
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleToggleSongMute}
+              className={`w-6 h-6 rounded-full liquid-glass-dock-btn flex items-center justify-center cursor-pointer shrink-0 ${
+                songVolume === 0
+                  ? "text-zinc-500 hover:text-zinc-300"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+              aria-label={songVolume === 0 ? "Unmute Song" : "Mute Song"}
+            >
+              {songVolume === 0 ? (
+                <VolumeX className="w-3.5 h-3.5" />
+              ) : (
+                <Music className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <Slider
+              min={0}
+              max={1}
+              step={0.01}
+              value={[songVolume]}
+              onValueChange={([val]) => handleSongChange(val)}
+              className="flex-1"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+            Keyboard
+          </span>
+          <span className="text-[11px] text-zinc-400 tabular-nums font-mono">
+            {Math.round(liveVolume * 100)}%
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleToggleLiveMute}
+            className={`w-6 h-6 rounded-full liquid-glass-dock-btn flex items-center justify-center cursor-pointer shrink-0 ${
+              liveVolume === 0
+                ? "text-zinc-500 hover:text-zinc-300"
+                : "text-zinc-300 hover:text-white"
+            }`}
+            aria-label={liveVolume === 0 ? "Unmute Keyboard" : "Mute Keyboard"}
+          >
+            {liveVolume === 0 ? (
+              <VolumeX className="w-3.5 h-3.5" />
+            ) : (
+              <Piano className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <Slider
+            min={0}
+            max={1}
+            step={0.01}
+            value={[liveVolume]}
+            onValueChange={([val]) => handleLiveChange(val)}
+            className="flex-1"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const QuickVolumePopover: React.FC = () => {
+  const songVolume = usePlaybackStore((s) => s.songVolume);
+  const liveVolume = usePlaybackStore((s) => s.liveVolume);
+  const viewMode = useViewStore((s) => s.viewMode);
+
   const effectiveVolume =
     viewMode === "song" ? Math.max(songVolume, liveVolume) : liveVolume;
   const VolumeIcon =
@@ -79,85 +172,9 @@ export const QuickVolumePopover: React.FC = () => {
       <PopoverContent
         side="bottom"
         align="end"
-        className="w-60 p-3 liquid-glass-popover rounded-2xl space-y-2.5"
+        className="w-60 p-3 liquid-glass-popover rounded-2xl"
       >
-        {/* Song (MIDI Piece) Volume - shown in Song view */}
-        {viewMode === "song" && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between px-0.5">
-              <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                Song
-              </span>
-              <span className="text-[11px] text-zinc-400 tabular-nums font-mono">
-                {Math.round(songVolume * 100)}%
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleToggleSongMute}
-                className={`w-6 h-6 rounded-full liquid-glass-dock-btn flex items-center justify-center cursor-pointer shrink-0 ${
-                  songVolume === 0
-                    ? "text-zinc-500 hover:text-zinc-300"
-                    : "text-zinc-300 hover:text-white"
-                }`}
-                aria-label={songVolume === 0 ? "Unmute Song" : "Mute Song"}
-              >
-                {songVolume === 0 ? (
-                  <VolumeX className="w-3.5 h-3.5" />
-                ) : (
-                  <Music className="w-3.5 h-3.5" />
-                )}
-              </button>
-              <Slider
-                min={0}
-                max={1}
-                step={0.01}
-                value={[songVolume]}
-                onValueChange={([val]) => handleSongChange(val)}
-                className="flex-1"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Live Keyboard Volume (synced with MIDI CC 7 slider) */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between px-0.5">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-              Keyboard
-            </span>
-            <span className="text-[11px] text-zinc-400 tabular-nums font-mono">
-              {Math.round(liveVolume * 100)}%
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleToggleLiveMute}
-              className={`w-6 h-6 rounded-full liquid-glass-dock-btn flex items-center justify-center cursor-pointer shrink-0 ${
-                liveVolume === 0
-                  ? "text-zinc-500 hover:text-zinc-300"
-                  : "text-zinc-300 hover:text-white"
-              }`}
-              aria-label={liveVolume === 0 ? "Unmute Keyboard" : "Mute Keyboard"}
-            >
-              {liveVolume === 0 ? (
-                <VolumeX className="w-3.5 h-3.5" />
-              ) : (
-                <Piano className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <Slider
-              min={0}
-              max={1}
-              step={0.01}
-              value={[liveVolume]}
-              onValueChange={([val]) => handleLiveChange(val)}
-              className="flex-1"
-            />
-          </div>
-        </div>
+        <VolumeControls showSong={viewMode === "song"} />
       </PopoverContent>
     </Popover>
   );

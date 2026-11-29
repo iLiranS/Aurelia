@@ -120,7 +120,7 @@ pub fn get_song_preview_notes(file_path: String) -> Result<Vec<[i32; 4]>, String
     Ok(out)
 }
 
-fn canonical_root(db: &LibraryDb) -> Result<PathBuf, String> {
+pub(crate) fn canonical_root(db: &LibraryDb) -> Result<PathBuf, String> {
     let root_str = db
         .get_setting("root_folder")?
         .filter(|s| !s.trim().is_empty())
@@ -135,7 +135,7 @@ fn is_midi_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn sanitize_single_segment(raw: &str) -> Result<String, String> {
+pub(crate) fn sanitize_single_segment(raw: &str) -> Result<String, String> {
     let cleaned: String = raw
         .chars()
         .map(|c| match c {
@@ -544,7 +544,7 @@ pub async fn delete_library_folder(
     .map_err(|e| format!("Folder rescan task failed: {}", e))?
 }
 
-fn next_available_import_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(crate) fn next_available_import_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let candidate = dir.join(format!("{}.{}", stem, ext));
     if !candidate.exists() {
         return candidate;

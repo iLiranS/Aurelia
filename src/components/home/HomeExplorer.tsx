@@ -21,6 +21,9 @@ import {
   Pencil,
   Trash2,
   Plus,
+  Globe,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -37,8 +40,10 @@ import { useToastStore } from "@/components/ui/toast";
 import { AppActionButtons } from "@/components/hud/AppActionButtons";
 import { SongPreviewCard } from "@/components/home/SongPreviewCard";
 import { SongListRow } from "@/components/home/SongListRow";
+import { OnlineResultRow } from "@/components/home/OnlineResultRow";
 import { useViewStore } from "@/stores/useViewStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
+import { useOnlineSearchStore, onlineItemKey } from "@/stores/useOnlineSearchStore";
 import { usePlaybackStore, cancelCountIn } from "@/stores/usePlaybackStore";
 import { isMac } from "@/types/shortcuts";
 import { playbackClock } from "@/engine/playbackClock";
@@ -53,8 +58,10 @@ import {
   pickMidiFiles,
   importMidiFiles,
   revealInFileManager,
+  onlineCancelSearch,
 } from "@/services/tauriApi";
 import type { SongSummary } from "@/types/midi";
+import type { OnlineSourceId } from "@/types/online";
 
 const SORT_OPTIONS: Array<{
   id: "name" | "recent" | "added" | "duration";
@@ -80,6 +87,8 @@ export const HomeExplorer: React.FC = () => {
   const selectFolder = useLibraryStore((s) => s.selectFolder);
 
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
+  const [sourceDropdownOpen, setSourceDropdownOpen] = useState(false);
+  const [dismissedWarnings, setDismissedWarnings] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -108,6 +117,50 @@ export const HomeExplorer: React.FC = () => {
   const [isDeletingFolder, setIsDeletingFolder] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Online search state
+  const onlineSources = useOnlineSearchStore((s) => s.sources);
+  const selectedOnlineSource = useOnlineSearchStore((s) => s.selectedSource);
+  const isSearchingOnline = useOnlineSearchStore((s) => s.isSearching);
+  const lastSearchedQuery = useOnlineSearchStore((s) => s.lastSearchedQuery);
+  const lastSearchedSource = useOnlineSearchStore((s) => s.lastSearchedSource);
+  const onlineResults = useOnlineSearchStore((s) => s.results);
+  const onlineSourceStatuses = useOnlineSearchStore((s) => s.sourceStatuses);
+  const onlineSearchError = useOnlineSearchStore((s) => s.searchError);
+  const cachedOnlinePreviews = useOnlineSearchStore((s) => s.cachedPreviews);
+  const loadingOnlinePreviewKey = useOnlineSearchStore((s) => s.loadingPreviewKey);
+  const playingOnlinePreviewKey = useOnlineSearchStore((s) => s.playingPreviewKey);
+  const onlinePreviewErrors = useOnlineSearchStore((s) => s.previewErrors);
+  const savingOnlineKeys = useOnlineSearchStore((s) => s.savingKeys);
+  const savedOnlineKeys = useOnlineSearchStore((s) => s.savedKeys);
+  const loadOnlineSources = useOnlineSearchStore((s) => s.loadSources);
+  const setSelectedOnlineSource = useOnlineSearchStore((s) => s.setSelectedSource);
+  const runOnlineSearch = useOnlineSearchStore((s) => s.runSearch);
+  const toggleOnlinePreview = useOnlineSearchStore((s) => s.togglePreview);
+  const seekOnlinePreview = useOnlineSearchStore((s) => s.seekPreview);
+  const stopOnlinePreview = useOnlineSearchStore((s) => s.stopPreview);
+  const saveOnlineItem = useOnlineSearchStore((s) => s.saveItem);
+  const resetOnlineSearch = useOnlineSearchStore((s) => s.resetSearch);
+
+  useEffect(() => {
+    void loadOnlineSources();
+    return () => {
+      void useOnlineSearchStore.getState().stopPreview();
+      void onlineCancelSearch().catch(() => {});
+    };
+  }, [loadOnlineSources]);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      resetOnlineSearch();
+      setDismissedWarnings(false);
+      return;
+    }
+    if (lastSearchedQuery !== null && trimmed !== lastSearchedQuery) {
+      void stopOnlinePreview();
+    }
+  }, [searchQuery, lastSearchedQuery, resetOnlineSearch, stopOnlinePreview]);
 
   useEffect(() => {
     const handleFocusSearch = () => {
@@ -174,6 +227,7 @@ export const HomeExplorer: React.FC = () => {
 
   const handleSongSelect = async (song: SongSummary) => {
     try {
+      void stopOnlinePreview();
       setIsLoadingSong(true);
       const [parsed, settings] = await loadSong(song.filePath);
       cancelCountIn();
@@ -380,6 +434,24 @@ export const HomeExplorer: React.FC = () => {
   };
 
   const hasSearch = searchQuery.trim().length > 0;
+  const trimmedSearch = searchQuery.trim();
+  const isOnlineQueryCurrent =
+    lastSearchedQuery !== null &&
+    lastSearchedQuery === trimmedSearch &&
+    lastSearchedSource === selectedOnlineSource;
+  const failedOnlineSources = onlineSourceStatuses.filter((s) => !s.ok);
+  const sourceOptions: Array<{ id: OnlineSourceId | "all"; label: string }> = [
+    { id: "all", label: "All Sources" },
+    ...(onlineSources.length > 0
+      ? onlineSources.map((s) => ({ id: s.id, label: s.displayName }))
+      : [
+          { id: "bitmidi" as const, label: "BitMidi" },
+          { id: "internet_archive" as const, label: "Internet Archive" },
+          { id: "mutopia" as const, label: "Mutopia Project" },
+        ]),
+  ];
+  const selectedSourceLabel =
+    sourceOptions.find((o) => o.id === selectedOnlineSource)?.label ?? "All Sources";
 
   const libraryControls = (
     <div className="flex items-center gap-1 shrink-0">
@@ -589,7 +661,11 @@ export const HomeExplorer: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
+              if (e.key === "Enter" && searchQuery.trim().length >= 2) {
+                e.preventDefault();
+                setDismissedWarnings(false);
+                void runOnlineSearch(searchQuery);
+              } else if (e.key === "Escape") {
                 if (searchQuery) {
                   setSearchQuery("");
                 } else {
@@ -619,8 +695,236 @@ export const HomeExplorer: React.FC = () => {
       {/* Main Scrollable Library Explorer */}
       <ScrollArea className="flex-1 px-4 sm:px-6 py-0">
         <div className="max-w-[1600px] mx-auto pb-12 space-y-2">
-          {/* Empty State: No MIDI Folder */}
-          {!rootFolder || songs.length === 0 ? (
+          {hasSearch ? (
+            /* Search Results View (works even if rootFolder is unset so Online Search stays accessible) */
+            <div className="space-y-8">
+              <section className="space-y-4">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-[11px] font-semibold tracking-[0.14em] text-zinc-500 uppercase shrink-0">
+                      SEARCH RESULTS ({searchResults.length})
+                    </span>
+                    <div className="flex-1 h-px bg-white/[0.07]" />
+                  </div>
+                  {libraryControls}
+                  <div className="h-px bg-white/[0.07]" />
+                </div>
+
+                {searchResults.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-5 text-center">
+                    {!rootFolder
+                      ? "Select a MIDI folder to search local pieces."
+                      : <>No local pieces matched &ldquo;{searchQuery}&rdquo;</>}
+                  </p>
+                ) : layoutMode === "grid" ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                    {sortSongs(searchResults).map((song) => (
+                      <SongPreviewCard
+                        key={song.contentHash}
+                        song={song}
+                        onSelect={handleSongSelect}
+                        onToggleFavorite={handleToggleFavorite}
+                        showFolderBadge
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {sortSongs(searchResults).map((song) => (
+                      <SongListRow
+                        key={song.contentHash}
+                        song={song}
+                        onSelect={handleSongSelect}
+                        onToggleFavorite={handleToggleFavorite}
+                        showFolderBadge
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Online MIDI Search Section */}
+              <section className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="text-[11px] font-semibold tracking-[0.14em] text-zinc-500 uppercase shrink-0">
+                      ONLINE RESULTS
+                      {isOnlineQueryCurrent && !isSearchingOnline
+                        ? ` (${onlineResults.length})`
+                        : ""}
+                    </span>
+                    <div className="flex-1 h-px bg-white/[0.07]" />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Source Filter Dropdown */}
+                    <Popover open={sourceDropdownOpen} onOpenChange={setSourceDropdownOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className={`h-7 px-2.5 rounded-lg flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer ${
+                            sourceDropdownOpen
+                              ? "liquid-glass-btn text-zinc-100"
+                              : "text-zinc-300 hover:text-zinc-100 hover:bg-white/[0.06] border border-white/[0.08]"
+                          }`}
+                          aria-label="Select online source"
+                        >
+                          <span className="font-medium">{selectedSourceLabel}</span>
+                          <ChevronDown className="w-3 h-3 text-zinc-500" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        side="bottom"
+                        align="end"
+                        className="w-48 p-1 space-y-0.5 liquid-glass-popover rounded-xl shadow-xl"
+                      >
+                        {sourceOptions.map((opt) => {
+                          const isSelected = selectedOnlineSource === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedOnlineSource(opt.id);
+                                setSourceDropdownOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-all ${
+                                isSelected
+                                  ? "liquid-glass-segment-active text-zinc-100 font-medium"
+                                  : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]"
+                              }`}
+                            >
+                              <span>{opt.label}</span>
+                              {isSelected && <Check className="w-3 h-3 text-primary" />}
+                            </button>
+                          );
+                        })}
+                      </PopoverContent>
+                    </Popover>
+
+                    {/* Explicit Search Online Button */}
+                    <button
+                      type="button"
+                      disabled={trimmedSearch.length < 2 || isSearchingOnline}
+                      onClick={() => {
+                        setDismissedWarnings(false);
+                        void runOnlineSearch(searchQuery);
+                      }}
+                      className="h-7 px-3 rounded-lg liquid-glass-accent text-[11px] font-medium text-primary flex items-center gap-1.5 cursor-pointer hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isSearchingOnline ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Globe className="w-3 h-3" />
+                      )}
+                      <span>{isSearchingOnline ? "Searching…" : "Search Online"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Partial-failure warning chip */}
+                {isOnlineQueryCurrent &&
+                  !isSearchingOnline &&
+                  !dismissedWarnings &&
+                  failedOnlineSources.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200/90">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span className="truncate">
+                          {failedOnlineSources
+                            .map((s) =>
+                              s.error?.toLowerCase().includes("timed out")
+                                ? `${s.sourceName} timed out`
+                                : `${s.sourceName} unavailable`
+                            )
+                            .join(" · ")}{" "}
+                          — showing available sources
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDismissedWarnings(true)}
+                        className="text-amber-200/70 hover:text-amber-100 cursor-pointer shrink-0"
+                        aria-label="Dismiss source warning"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                {onlineSearchError && (
+                  <p className="text-xs text-rose-300 py-3 text-center">
+                    {onlineSearchError}
+                  </p>
+                )}
+
+                {isSearchingOnline ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                    <span>Searching {selectedSourceLabel}…</span>
+                  </div>
+                ) : !isOnlineQueryCurrent ? (
+                  <div className="py-6 text-center">
+                    <p className="text-xs text-zinc-500">
+                      {trimmedSearch.length < 2 ? (
+                        "Type at least 2 characters to search online MIDI sources."
+                      ) : (
+                        <>
+                          Press <span className="text-zinc-300 font-medium">Enter</span> or click{" "}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDismissedWarnings(false);
+                              void runOnlineSearch(searchQuery);
+                            }}
+                            className="text-primary hover:underline cursor-pointer font-medium"
+                          >
+                            Search Online for &ldquo;{trimmedSearch}&rdquo;
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                ) : onlineResults.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-6 text-center">
+                    No online MIDIs matched &ldquo;{lastSearchedQuery}&rdquo;
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {onlineResults.map((item) => {
+                      const key = onlineItemKey(item);
+                      return (
+                        <OnlineResultRow
+                          key={key}
+                          item={item}
+                          cached={cachedOnlinePreviews[key]}
+                          isLoadingPreview={loadingOnlinePreviewKey === key}
+                          isPlayingPreview={playingOnlinePreviewKey === key}
+                          isSaving={Boolean(savingOnlineKeys[key])}
+                          savedPath={savedOnlineKeys[key]}
+                          previewError={onlinePreviewErrors[key]}
+                          hasRootFolder={Boolean(rootFolder)}
+                          onTogglePreview={(target) => {
+                            void toggleOnlinePreview(target);
+                          }}
+                          onSeekPreview={(target, targetSec, syncAudio) => {
+                            void seekOnlinePreview(target, targetSec, syncAudio);
+                          }}
+                          onPreviewEnded={() => {
+                            void stopOnlinePreview();
+                          }}
+                          onSave={(target) => {
+                            void saveOnlineItem(target, currentFolderPath);
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : !rootFolder || songs.length === 0 ? (
+            /* Empty State: No MIDI Folder */
             <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
               <div className="w-14 h-14 rounded-2xl liquid-glass-btn flex items-center justify-center text-zinc-400">
                 <Music className="w-7 h-7 text-primary" />
@@ -655,50 +959,6 @@ export const HomeExplorer: React.FC = () => {
                 </button>
               </div>
             </div>
-          ) : hasSearch ? (
-            /* Search Results View */
-            <section className="space-y-4">
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-[11px] font-semibold tracking-[0.14em] text-zinc-500 uppercase shrink-0">
-                    SEARCH RESULTS ({searchResults.length})
-                  </span>
-                  <div className="flex-1 h-px bg-white/[0.07]" />
-                </div>
-                {libraryControls}
-                <div className="h-px bg-white/[0.07]" />
-              </div>
-
-              {searchResults.length === 0 ? (
-                <p className="text-xs text-zinc-500 py-8 text-center">
-                  No pieces matched &ldquo;{searchQuery}&rdquo;
-                </p>
-              ) : layoutMode === "grid" ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                  {sortSongs(searchResults).map((song) => (
-                    <SongPreviewCard
-                      key={song.contentHash}
-                      song={song}
-                      onSelect={handleSongSelect}
-                      onToggleFavorite={handleToggleFavorite}
-                      showFolderBadge
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {sortSongs(searchResults).map((song) => (
-                    <SongListRow
-                      key={song.contentHash}
-                      song={song}
-                      onSelect={handleSongSelect}
-                      onToggleFavorite={handleToggleFavorite}
-                      showFolderBadge
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
           ) : (
             /* Normal Folder Navigation View */
             <section className="space-y-3">
