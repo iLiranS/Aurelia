@@ -1,6 +1,12 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+
+const StagePerfOverlay = import.meta.env.DEV
+  ? React.lazy(() =>
+      import("./StagePerfOverlay").then((m) => ({ default: m.StagePerfOverlay }))
+    )
+  : null;
 import { FallingNotes } from "./FallingNotes";
 import { NoteHighlight } from "./NoteHighlight";
 import { MeasureLines } from "./MeasureLines";
@@ -76,6 +82,9 @@ const OctaveDividersInner: React.FC = () => {
   const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
   const { size } = useThree();
 
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const tempObject = useMemo(() => new THREE.Object3D(), []);
+  const geometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const material = useMemo(
     () => createDualContrastGuideMaterial("vertical", 0.085, 0.0),
     []
@@ -83,9 +92,10 @@ const OctaveDividersInner: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      geometry.dispose();
       material.dispose();
     };
-  }, [material]);
+  }, [geometry, material]);
 
   const isImageActive = useMemo(() => {
     const songBackdrop =
@@ -112,16 +122,25 @@ const OctaveDividersInner: React.FC = () => {
     material.uniforms.uShadowAlpha.value = isImageActive ? 0.45 : 0.0;
   }, [isImageActive, material]);
 
-  const lineWidth = (6.0 / Math.max(1, size.width)) * 52;
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const lineWidth = (6.0 / Math.max(1, size.width)) * 52;
+    for (let i = 0; i < C_WHITE_INDICES.length; i++) {
+      tempObject.position.set(C_WHITE_INDICES[i], 59, 0.05);
+      tempObject.scale.set(lineWidth, 82, 1);
+      tempObject.updateMatrix();
+      mesh.setMatrixAt(i, tempObject.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [size.width, tempObject]);
 
   return (
-    <group position={[0, 0, 0.05]}>
-      {C_WHITE_INDICES.map((whiteIdx) => (
-        <mesh key={whiteIdx} position={[whiteIdx, 59, 0]} material={material}>
-          <planeGeometry args={[lineWidth, 82]} />
-        </mesh>
-      ))}
-    </group>
+    <instancedMesh
+      ref={meshRef}
+      args={[geometry, material, C_WHITE_INDICES.length]}
+      frustumCulled={false}
+    />
   );
 };
 
@@ -998,6 +1017,13 @@ export const PianoStage: React.FC = () => {
 
         {/* 88-Key Instanced Piano Keyboard */}
         <PianoKeyboard />
+
+        {/* Dev-only R3F Performance Overlay (Ctrl+Shift+P or ?perf=1) */}
+        {StagePerfOverlay && (
+          <Suspense fallback={null}>
+            <StagePerfOverlay />
+          </Suspense>
+        )}
       </Canvas>
 
       {/* Crisp Key Labels across all 88 keys */}

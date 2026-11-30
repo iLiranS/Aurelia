@@ -298,9 +298,9 @@ export const App: React.FC = () => {
             playbackClock.syncFromRust(songTimeSec, rustIsPlaying, tempoScale);
             setIsPlaying(rustIsPlaying);
 
-            // Throttle HUD display text update to ~10Hz
+            // Throttle HUD display text update to ~5Hz during playback
             const now = performance.now();
-            if (now - lastDisplayUpdateRef.current >= 90 || !rustIsPlaying) {
+            if (now - lastDisplayUpdateRef.current >= 200 || !rustIsPlaying) {
               lastDisplayUpdateRef.current = now;
               setDisplayTimeSec(songTimeSec);
             }

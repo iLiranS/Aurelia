@@ -26,7 +26,6 @@ export const TempoPopover: React.FC = () => {
   const setTransposeSemitones = usePlaybackStore((s) => s.setTransposeSemitones);
   const countInBars = usePlaybackStore((s) => s.countInBars);
   const setCountInBars = usePlaybackStore((s) => s.setCountInBars);
-  const displayTimeSec = usePlaybackStore((s) => s.displayTimeSec);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
 
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
@@ -65,7 +64,7 @@ export const TempoPopover: React.FC = () => {
 
   const handleTempoChange = (val: number) => {
     setTempoScale(val);
-    playbackClock.syncFromRust(displayTimeSec, isPlaying, val);
+    playbackClock.syncFromRust(playbackClock.getTime(), isPlaying, val);
   };
 
   const handleClickVolumeChange = (val: number) => {

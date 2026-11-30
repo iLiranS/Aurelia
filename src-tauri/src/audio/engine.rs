@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
@@ -235,16 +235,19 @@ pub fn start_audio_engine(
         );
     });
 
-    // Background thread emitting ~30Hz clock updates & study-wait changes to frontend
+    // Background thread polling study-wait & loop-wrap at ~30Hz while throttling steady-state
+    // playback:clock IPC syncs to ~6.7Hz (frontend PLL interpolates smoothly between syncs)
     let app_handle_clone = app_handle.clone();
     let handle_for_ticker = handle.clone();
     thread::spawn(move || {
         let mut last_was_playing = false;
         let mut last_emitted_time = 0.0f64;
         let mut last_emitted_wrap_ver = 0u64;
+        let mut last_clock_emit: Option<Instant> = None;
+        const CLOCK_SYNC_INTERVAL: Duration = Duration::from_millis(150);
 
         loop {
-            thread::sleep(Duration::from_millis(33)); // ~30Hz
+            thread::sleep(Duration::from_millis(33)); // ~30Hz poll for low-latency study-wait & loop-wrap
 
             let cur_wrap_ver = loop_wrap_version_atomic.load(Ordering::Acquire);
             if cur_wrap_ver != last_emitted_wrap_ver {
@@ -293,11 +296,19 @@ pub fn start_audio_engine(
                 );
                 last_emitted_time = current_time;
                 last_was_playing = current_playing;
+                last_clock_emit = Some(Instant::now());
                 continue;
             }
 
-            // Emit if playing or just changed playback state
-            if current_playing || last_was_playing != current_playing || (current_time - last_emitted_time).abs() > 0.05 {
+            // Emit immediately on play/pause transitions, seamless loop wraps (backward jump),
+            // or seeks while paused; throttle steady-state forward playback sync ticks to ~150ms
+            let state_changed = last_was_playing != current_playing;
+            let jumped_backward = current_playing && current_time < last_emitted_time;
+            let seeked_while_paused = !current_playing && (current_time - last_emitted_time).abs() > 0.05;
+            let playing_sync_due = current_playing
+                && last_clock_emit.map_or(true, |t| t.elapsed() >= CLOCK_SYNC_INTERVAL);
+
+            if state_changed || jumped_backward || seeked_while_paused || playing_sync_due {
                 let payload = PlaybackClockPayload {
                     song_time_sec: current_time,
                     is_playing: current_playing,
@@ -305,6 +316,7 @@ pub fn start_audio_engine(
                 };
                 let _ = app_handle_clone.emit("playback:clock", payload);
                 last_emitted_time = current_time;
+                last_clock_emit = Some(Instant::now());
             }
 
             last_was_playing = current_playing;

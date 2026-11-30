@@ -18,7 +18,6 @@ import { isMac } from "@/types/shortcuts";
 export const TopBar: React.FC = () => {
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const setIsPlaying = usePlaybackStore((s) => s.setIsPlaying);
-  const displayTimeSec = usePlaybackStore((s) => s.displayTimeSec);
   const tempoScale = usePlaybackStore((s) => s.tempoScale);
 
   const viewMode = useViewStore((s) => s.viewMode);
@@ -37,7 +36,7 @@ export const TopBar: React.FC = () => {
     metronomeEngine.stop();
     if (isPlaying) {
       setIsPlaying(false);
-      playbackClock.syncFromRust(displayTimeSec, false, tempoScale);
+      playbackClock.syncFromRust(playbackClock.getTime(), false, tempoScale);
       await audioPause().catch(() => {});
     }
     await audioStopPreview().catch(() => {});
