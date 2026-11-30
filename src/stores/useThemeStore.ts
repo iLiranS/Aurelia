@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { THEME_PRESETS, type ThemePreset } from "@/themes/presets";
-import { setAppSetting } from "@/services/tauriApi";
+import { setAppSetting, setSongGraphics } from "@/services/tauriApi";
 import { applyAppThemeColor } from "@/themes/themeColor";
 import type { NoteNamingSystem } from "@/engine/pianoLayout";
 import {
@@ -13,15 +13,32 @@ import {
   normalizeBackdropConfig,
 } from "@/types/backdrop";
 import type { NoteStyleId } from "@/components/stage/noteShader";
+import {
+  DEFAULT_GRAPHICS_CONFIG,
+  type GraphicsConfig,
+  type VfxLayer,
+  type VfxToggles,
+  parseGraphicsConfig,
+} from "@/types/graphics";
+import { useLibraryStore } from "@/stores/useLibraryStore";
+import type { SongSettings } from "@/types/midi";
 
-export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem, type NoteStyleId };
+export {
+  THEME_PRESETS,
+  type ThemePreset,
+  type NoteNamingSystem,
+  type NoteStyleId,
+  type VfxLayer,
+  type VfxToggles,
+  type GraphicsConfig,
+};
 
-export type VfxLayer = "stars" | "sparks";
-
-export interface VfxToggles {
-  stars: boolean;
-  sparks: boolean;
-}
+export type GraphicsConfigPatch = Partial<
+  Omit<GraphicsConfig, "vfx" | "backdrop">
+> & {
+  vfx?: Partial<VfxToggles>;
+  backdrop?: Partial<StageBackdropConfig>;
+};
 
 export interface AppearanceSettingsJson {
   presetId: string;
@@ -50,7 +67,7 @@ export interface AppearanceSettingsJson {
   showMeasureLines?: boolean;
 }
 
-interface ThemeState {
+interface EffectiveGraphicsFields {
   presetId: string;
   bgColor: string;
   rightHandColor: string;
@@ -59,6 +76,16 @@ interface ThemeState {
   vfx: VfxToggles;
   noteGlowEnabled: boolean;
   noteStyle: NoteStyleId;
+  stageGlowEnabled: boolean;
+  reactiveBackdropEnabled: boolean;
+  backdrop: StageBackdropConfig;
+}
+
+interface ThemeState extends EffectiveGraphicsFields {
+  globalGraphics: GraphicsConfig;
+  pieceGraphics: GraphicsConfig | null;
+  pieceContentHash: string | null;
+
   lookaheadSec: number;
   showKeyLabels: boolean;
   showNoteLabels: boolean;
@@ -70,11 +97,22 @@ interface ThemeState {
   previewStartMode: "peak" | "start";
   previewAudioEnabled: boolean;
   keyboardVignette: boolean;
-  stageGlowEnabled: boolean;
-  reactiveBackdropEnabled: boolean;
-  globalBackdrop: StageBackdropConfig;
   showOctaveGuides: boolean;
   showMeasureLines: boolean;
+
+  updateGlobalGraphics: (patch: GraphicsConfigPatch) => void;
+  enablePieceGraphics: () => void;
+  setPieceGraphicsEnabled: (enabled: boolean) => void;
+  updatePieceGraphics: (
+    patch: GraphicsConfigPatch,
+    options?: { debounce?: boolean }
+  ) => void;
+  clearPieceGraphics: () => void;
+  syncPieceGraphicsContext: (
+    contentHash: string | null,
+    graphicsJson: string | null | undefined
+  ) => void;
+  flushPieceGraphicsSave: () => void;
 
   setPreset: (presetId: string) => void;
   setRightHandColor: (color: string) => void;
@@ -104,19 +142,89 @@ interface ThemeState {
   hydrateAppearance: (jsonStr: string) => void;
 }
 
+function cloneGraphicsConfig(config: GraphicsConfig): GraphicsConfig {
+  return {
+    ...config,
+    vfx: { ...config.vfx },
+    backdrop: { ...config.backdrop },
+  };
+}
+
+function mergeGraphicsConfig(
+  base: GraphicsConfig,
+  patch: GraphicsConfigPatch
+): GraphicsConfig {
+  const nextVfx: VfxToggles = patch.vfx
+    ? { ...base.vfx, ...patch.vfx }
+    : { ...base.vfx };
+  const nextBackdrop: StageBackdropConfig = patch.backdrop
+    ? normalizeBackdropConfig({ ...base.backdrop, ...patch.backdrop })
+    : { ...base.backdrop };
+
+  return {
+    ...base,
+    ...patch,
+    vfx: nextVfx,
+    backdrop: nextBackdrop,
+  };
+}
+
+function computeEffectiveFields(
+  globalGraphics: GraphicsConfig,
+  pieceGraphics: GraphicsConfig | null
+): EffectiveGraphicsFields {
+  const active = pieceGraphics?.enabled ? pieceGraphics : globalGraphics;
+  const preset = THEME_PRESETS.find((p) => p.id === active.presetId);
+  return {
+    presetId: active.presetId,
+    bgColor: preset?.bgColor ?? "#080a10",
+    rightHandColor: active.rightHandColor,
+    leftHandColor: active.leftHandColor,
+    particlesEnabled: active.vfx.stars || active.vfx.sparks,
+    vfx: active.vfx,
+    noteGlowEnabled: active.noteGlowEnabled,
+    noteStyle: active.noteStyle,
+    stageGlowEnabled: active.stageGlowEnabled,
+    reactiveBackdropEnabled: active.reactiveBackdropEnabled,
+    backdrop: active.backdrop,
+  };
+}
+
+function syncActiveSongGraphicsInLibrary(hash: string, json: string | null) {
+  const lib = useLibraryStore.getState();
+  if (lib.activeSong?.contentHash === hash) {
+    const base: SongSettings = lib.activeSongSettings ?? {
+      contentHash: hash,
+      trackHands: {},
+      splitPointMidi: 60,
+      useSplitPoint: false,
+      tempoScale: 1.0,
+      loopEnabled: false,
+      loopStartSec: null,
+      loopEndSec: null,
+      transposeSemitones: 0,
+    };
+    lib.setActiveSong(lib.activeSong, {
+      ...base,
+      graphicsJson: json,
+    });
+  }
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 function persistAppearanceDebounced(state: ThemeState) {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
+      const g = state.globalGraphics;
       const data: AppearanceSettingsJson = {
-        presetId: state.presetId,
-        rightHandColor: state.rightHandColor,
-        leftHandColor: state.leftHandColor,
-        particlesEnabled: state.particlesEnabled,
-        vfx: state.vfx,
-        noteGlowEnabled: state.noteGlowEnabled,
-        noteStyle: state.noteStyle,
+        presetId: g.presetId,
+        rightHandColor: g.rightHandColor,
+        leftHandColor: g.leftHandColor,
+        particlesEnabled: g.vfx.stars || g.vfx.sparks,
+        vfx: g.vfx,
+        noteGlowEnabled: g.noteGlowEnabled,
+        noteStyle: g.noteStyle,
         lookaheadSec: state.lookaheadSec,
         showKeyLabels: state.showKeyLabels,
         showNoteLabels: state.showNoteLabels,
@@ -127,9 +235,9 @@ function persistAppearanceDebounced(state: ThemeState) {
         previewStartMode: state.previewStartMode,
         previewAudioEnabled: state.previewAudioEnabled,
         keyboardVignette: state.keyboardVignette,
-        stageGlowEnabled: state.stageGlowEnabled,
-        reactiveBackdropEnabled: state.reactiveBackdropEnabled,
-        globalBackdrop: state.globalBackdrop,
+        stageGlowEnabled: g.stageGlowEnabled,
+        reactiveBackdropEnabled: g.reactiveBackdropEnabled,
+        globalBackdrop: g.backdrop,
         showOctaveGuides: state.showOctaveGuides,
         showMeasureLines: state.showMeasureLines,
       };
@@ -140,15 +248,26 @@ function persistAppearanceDebounced(state: ThemeState) {
   }, 400);
 }
 
+let pieceSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPieceSave: { hash: string; json: string } | null = null;
+
+function cancelPendingPieceSave() {
+  if (pieceSaveTimer) {
+    clearTimeout(pieceSaveTimer);
+    pieceSaveTimer = null;
+  }
+  pendingPieceSave = null;
+}
+
+const INITIAL_GLOBAL = cloneGraphicsConfig(DEFAULT_GRAPHICS_CONFIG);
+const INITIAL_EFFECTIVE = computeEffectiveFields(INITIAL_GLOBAL, null);
+
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  presetId: "midnight-opal",
-  bgColor: "#080a10",
-  rightHandColor: "#7dd3fc",
-  leftHandColor: "#a78bfa",
-  particlesEnabled: true,
-  vfx: { stars: true, sparks: true },
-  noteGlowEnabled: true,
-  noteStyle: "classic",
+  globalGraphics: INITIAL_GLOBAL,
+  pieceGraphics: null,
+  pieceContentHash: null,
+  ...INITIAL_EFFECTIVE,
+
   lookaheadSec: 3.0,
   showKeyLabels: true,
   showNoteLabels: false,
@@ -160,65 +279,220 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   previewStartMode: "peak",
   previewAudioEnabled: true,
   keyboardVignette: true,
-  stageGlowEnabled: true,
-  reactiveBackdropEnabled: true,
-  globalBackdrop: { ...DEFAULT_STAGE_BACKDROP },
   showOctaveGuides: true,
   showMeasureLines: true,
+
+  updateGlobalGraphics: (patch) => {
+    const state = get();
+    const nextGlobal = mergeGraphicsConfig(state.globalGraphics, patch);
+    const effective = computeEffectiveFields(nextGlobal, state.pieceGraphics);
+    applyAppThemeColor(effective.rightHandColor);
+    set({
+      globalGraphics: nextGlobal,
+      ...effective,
+    });
+    persistAppearanceDebounced(get());
+  },
+
+  enablePieceGraphics: () => {
+    const { pieceContentHash, pieceGraphics, globalGraphics } = get();
+    if (!pieceContentHash || pieceGraphics !== null) return;
+
+    cancelPendingPieceSave();
+    const snapshot: GraphicsConfig = {
+      ...cloneGraphicsConfig(globalGraphics),
+      enabled: true,
+    };
+    const json = JSON.stringify(snapshot);
+    const effective = computeEffectiveFields(globalGraphics, snapshot);
+    applyAppThemeColor(effective.rightHandColor);
+
+    set({
+      pieceGraphics: snapshot,
+      ...effective,
+    });
+
+    syncActiveSongGraphicsInLibrary(pieceContentHash, json);
+    void setSongGraphics(pieceContentHash, json).catch((err) => {
+      console.warn("Failed to save piece graphics:", err);
+    });
+  },
+
+  setPieceGraphicsEnabled: (enabled) => {
+    const { pieceContentHash, pieceGraphics, globalGraphics } = get();
+    if (!pieceContentHash || !pieceGraphics || pieceGraphics.enabled === enabled) {
+      return;
+    }
+
+    cancelPendingPieceSave();
+    const next: GraphicsConfig = {
+      ...cloneGraphicsConfig(pieceGraphics),
+      enabled,
+    };
+    const json = JSON.stringify(next);
+    const effective = computeEffectiveFields(globalGraphics, next);
+    applyAppThemeColor(effective.rightHandColor);
+
+    set({
+      pieceGraphics: next,
+      ...effective,
+    });
+
+    syncActiveSongGraphicsInLibrary(pieceContentHash, json);
+    void setSongGraphics(pieceContentHash, json).catch((err) => {
+      console.warn("Failed to update piece graphics state:", err);
+    });
+  },
+
+  updatePieceGraphics: (patch, options) => {
+    const { pieceContentHash, pieceGraphics, globalGraphics } = get();
+    if (!pieceContentHash) return;
+
+    const base = pieceGraphics ?? cloneGraphicsConfig(globalGraphics);
+    const next: GraphicsConfig = {
+      ...mergeGraphicsConfig(base, patch),
+      enabled: true,
+    };
+    const json = JSON.stringify(next);
+    const effective = computeEffectiveFields(globalGraphics, next);
+    applyAppThemeColor(effective.rightHandColor);
+
+    set({
+      pieceGraphics: next,
+      ...effective,
+    });
+
+    syncActiveSongGraphicsInLibrary(pieceContentHash, json);
+
+    if (pieceSaveTimer) {
+      clearTimeout(pieceSaveTimer);
+      pieceSaveTimer = null;
+    }
+
+    if (options?.debounce) {
+      const hash = pieceContentHash;
+      pendingPieceSave = { hash, json };
+      pieceSaveTimer = setTimeout(() => {
+        pieceSaveTimer = null;
+        pendingPieceSave = null;
+        void setSongGraphics(hash, json).catch((err) => {
+          console.warn("Failed to save piece graphics:", err);
+        });
+      }, 250);
+    } else {
+      pendingPieceSave = null;
+      void setSongGraphics(pieceContentHash, json).catch((err) => {
+        console.warn("Failed to save piece graphics:", err);
+      });
+    }
+  },
+
+  clearPieceGraphics: () => {
+    const { pieceContentHash, globalGraphics } = get();
+    cancelPendingPieceSave();
+
+    const effective = computeEffectiveFields(globalGraphics, null);
+    applyAppThemeColor(effective.rightHandColor);
+
+    set({
+      pieceGraphics: null,
+      ...effective,
+    });
+
+    if (pieceContentHash) {
+      syncActiveSongGraphicsInLibrary(pieceContentHash, null);
+      void setSongGraphics(pieceContentHash, null).catch((err) => {
+        console.warn("Failed to clear piece graphics:", err);
+      });
+    }
+  },
+
+  flushPieceGraphicsSave: () => {
+    if (pieceSaveTimer) {
+      clearTimeout(pieceSaveTimer);
+      pieceSaveTimer = null;
+    }
+    const pending = pendingPieceSave;
+    if (pending) {
+      pendingPieceSave = null;
+      void setSongGraphics(pending.hash, pending.json).catch((err) => {
+        console.warn("Failed to flush piece graphics:", err);
+      });
+    }
+  },
+
+  syncPieceGraphicsContext: (contentHash, graphicsJson) => {
+    const state = get();
+    if (contentHash === state.pieceContentHash) {
+      if (state.pieceGraphics === null && !graphicsJson) {
+        return;
+      }
+      if (
+        state.pieceGraphics !== null &&
+        JSON.stringify(state.pieceGraphics) === graphicsJson
+      ) {
+        return;
+      }
+    } else {
+      state.flushPieceGraphicsSave();
+    }
+
+    const nextPiece = contentHash
+      ? parseGraphicsConfig(graphicsJson, state.globalGraphics)
+      : null;
+    const effective = computeEffectiveFields(state.globalGraphics, nextPiece);
+    applyAppThemeColor(effective.rightHandColor);
+    set({
+      pieceContentHash: contentHash,
+      pieceGraphics: nextPiece,
+      ...effective,
+    });
+  },
 
   setPreset: (presetId) => {
     const found = THEME_PRESETS.find((p) => p.id === presetId);
     if (found) {
-      applyAppThemeColor(found.rightHandColor);
-      set({
+      get().updateGlobalGraphics({
         presetId,
-        bgColor: found.bgColor,
         rightHandColor: found.rightHandColor,
         leftHandColor: found.leftHandColor,
       });
     } else {
-      set({ presetId });
+      get().updateGlobalGraphics({ presetId });
     }
-    persistAppearanceDebounced(get());
   },
 
   setRightHandColor: (rightHandColor) => {
-    applyAppThemeColor(rightHandColor);
-    set({ rightHandColor, presetId: "custom" });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ rightHandColor, presetId: "custom" });
   },
 
   setLeftHandColor: (leftHandColor) => {
-    set({ leftHandColor, presetId: "custom" });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ leftHandColor, presetId: "custom" });
   },
 
   setParticlesEnabled: (particlesEnabled) => {
+    const prev = get().globalGraphics.vfx;
     const nextVfx: VfxToggles = particlesEnabled
-      ? get().vfx.stars || get().vfx.sparks
-        ? get().vfx
+      ? prev.stars || prev.sparks
+        ? prev
         : { stars: true, sparks: true }
       : { stars: false, sparks: false };
-    set({ particlesEnabled, vfx: nextVfx });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ vfx: nextVfx });
   },
 
   toggleVfxLayer: (layer) => {
-    const prev = get().vfx;
-    const nextVfx: VfxToggles = { ...prev, [layer]: !prev[layer] };
-    const particlesEnabled = nextVfx.stars || nextVfx.sparks;
-    set({ vfx: nextVfx, particlesEnabled });
-    persistAppearanceDebounced(get());
+    const prev = get().globalGraphics.vfx;
+    get().updateGlobalGraphics({
+      vfx: { ...prev, [layer]: !prev[layer] },
+    });
   },
 
   setNoteGlowEnabled: (noteGlowEnabled) => {
-    set({ noteGlowEnabled });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ noteGlowEnabled });
   },
 
   setNoteStyle: (noteStyle) => {
-    set({ noteStyle });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ noteStyle });
   },
 
   setLookaheadSec: (lookaheadSec) => {
@@ -287,19 +561,15 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   },
 
   setStageGlowEnabled: (stageGlowEnabled) => {
-    set({ stageGlowEnabled });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ stageGlowEnabled });
   },
 
   setReactiveBackdropEnabled: (reactiveBackdropEnabled) => {
-    set({ reactiveBackdropEnabled });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ reactiveBackdropEnabled });
   },
 
   setGlobalBackdrop: (patch) => {
-    const next = normalizeBackdropConfig({ ...get().globalBackdrop, ...patch });
-    set({ globalBackdrop: next });
-    persistAppearanceDebounced(get());
+    get().updateGlobalGraphics({ backdrop: patch });
   },
 
   setShowOctaveGuides: (showOctaveGuides) => {
@@ -316,15 +586,17 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     try {
       const parsed = JSON.parse(jsonStr) as Partial<AppearanceSettingsJson>;
       set((state) => {
+        const g = state.globalGraphics;
         const preset = parsed.presetId
           ? THEME_PRESETS.find((p) => p.id === parsed.presetId)
           : undefined;
 
         const nextRight =
-          parsed.rightHandColor ?? preset?.rightHandColor ?? state.rightHandColor;
-        applyAppThemeColor(nextRight);
+          parsed.rightHandColor ?? preset?.rightHandColor ?? g.rightHandColor;
+        const nextLeft =
+          parsed.leftHandColor ?? preset?.leftHandColor ?? g.leftHandColor;
 
-        let nextVfx: VfxToggles = state.vfx;
+        let nextVfx: VfxToggles = g.vfx;
         if (parsed.vfx && typeof parsed.vfx === "object") {
           const rawVfx = parsed.vfx as Partial<VfxToggles> & {
             embers?: boolean;
@@ -339,7 +611,10 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
             nextVfx = { stars: true, sparks: true };
           } else if (parsed.vfxPreset === "sparks") {
             nextVfx = { stars: false, sparks: true };
-          } else if (parsed.vfxPreset === "smoke" || parsed.vfxPreset === "mist") {
+          } else if (
+            parsed.vfxPreset === "smoke" ||
+            parsed.vfxPreset === "mist"
+          ) {
             nextVfx = { stars: true, sparks: false };
           } else if (parsed.vfxPreset === "off") {
             nextVfx = { stars: false, sparks: false };
@@ -348,32 +623,45 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           nextVfx = { stars: false, sparks: false };
         }
 
-        const nextParticlesEnabled = nextVfx.stars || nextVfx.sparks;
-
         const nextGlobalBackdrop = parsed.globalBackdrop
           ? normalizeBackdropConfig(parsed.globalBackdrop)
           : parsed.stageGlowEnabled === false
             ? { ...DEFAULT_STAGE_BACKDROP, mode: "minimal" as const }
-            : state.globalBackdrop;
+            : g.backdrop;
 
-        return {
-          ...state,
-          presetId: parsed.presetId ?? state.presetId,
-          bgColor: preset?.bgColor ?? state.bgColor,
+        const nextGlobal: GraphicsConfig = {
+          enabled: true,
+          presetId: parsed.presetId ?? g.presetId,
           rightHandColor: nextRight,
-          leftHandColor:
-            parsed.leftHandColor ?? preset?.leftHandColor ?? state.leftHandColor,
-          particlesEnabled: nextParticlesEnabled,
-          vfx: nextVfx,
+          leftHandColor: nextLeft,
           noteGlowEnabled:
-            parsed.noteGlowEnabled ?? parsed.bloomEnabled ?? state.noteGlowEnabled,
+            parsed.noteGlowEnabled ??
+            parsed.bloomEnabled ??
+            g.noteGlowEnabled,
           noteStyle:
             parsed.noteStyle === "classic" ||
             parsed.noteStyle === "ribbon" ||
             parsed.noteStyle === "glass" ||
             parsed.noteStyle === "comet"
               ? parsed.noteStyle
-              : state.noteStyle,
+              : g.noteStyle,
+          vfx: nextVfx,
+          stageGlowEnabled: parsed.stageGlowEnabled ?? g.stageGlowEnabled,
+          reactiveBackdropEnabled:
+            parsed.reactiveBackdropEnabled ?? g.reactiveBackdropEnabled,
+          backdrop: nextGlobalBackdrop,
+        };
+
+        const effective = computeEffectiveFields(
+          nextGlobal,
+          state.pieceGraphics
+        );
+        applyAppThemeColor(effective.rightHandColor);
+
+        return {
+          ...state,
+          globalGraphics: nextGlobal,
+          ...effective,
           lookaheadSec: parsed.lookaheadSec ?? state.lookaheadSec,
           showKeyLabels: parsed.showKeyLabels ?? state.showKeyLabels,
           showNoteLabels: parsed.showNoteLabels ?? state.showNoteLabels,
@@ -383,7 +671,8 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
               : state.noteNaming,
           noteHighlightEnabled:
             parsed.noteHighlightEnabled ?? state.noteHighlightEnabled,
-          qwertyPlayEnabled: parsed.qwertyPlayEnabled ?? state.qwertyPlayEnabled,
+          qwertyPlayEnabled:
+            parsed.qwertyPlayEnabled ?? state.qwertyPlayEnabled,
           qwertyBaseMidi:
             typeof parsed.qwertyBaseMidi === "number"
               ? clampQwertyBaseMidi(parsed.qwertyBaseMidi)
@@ -392,10 +681,6 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           previewAudioEnabled:
             parsed.previewAudioEnabled ?? state.previewAudioEnabled,
           keyboardVignette: parsed.keyboardVignette ?? state.keyboardVignette,
-          stageGlowEnabled: parsed.stageGlowEnabled ?? state.stageGlowEnabled,
-          reactiveBackdropEnabled:
-            parsed.reactiveBackdropEnabled ?? state.reactiveBackdropEnabled,
-          globalBackdrop: nextGlobalBackdrop,
           showOctaveGuides: parsed.showOctaveGuides ?? state.showOctaveGuides,
           showMeasureLines: parsed.showMeasureLines ?? state.showMeasureLines,
         };
@@ -408,4 +693,3 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
 // Apply initial default theme color immediately on module load
 applyAppThemeColor("#f5c26b");
-

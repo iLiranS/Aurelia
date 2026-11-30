@@ -39,7 +39,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
-import { useThemeStore, THEME_PRESETS, type VfxLayer, type NoteStyleId } from "@/stores/useThemeStore";
+import {
+  useThemeStore,
+  THEME_PRESETS,
+  type GraphicsConfigPatch,
+  type VfxLayer,
+  type NoteStyleId,
+} from "@/stores/useThemeStore";
 import { BackgroundPicker } from "@/components/hud/BackgroundPicker";
 import { VolumeControls } from "@/components/hud/QuickVolumePopover";
 import {
@@ -51,7 +57,6 @@ import { useSoundStore } from "@/stores/useSoundStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useViewStore } from "@/stores/useViewStore";
 import { useUpdateStore } from "@/stores/useUpdateStore";
-import { parseBackdropConfig } from "@/types/backdrop";
 
 const StudioUpdateCluster: React.FC<{ onClosePopover: () => void }> = ({
   onClosePopover,
@@ -197,7 +202,7 @@ const StudioUpdateCluster: React.FC<{ onClosePopover: () => void }> = ({
   );
 };
 
-type SettingsTab = "graphics" | "sound" | "practice";
+type SettingsTab = "graphics" | "sound" | "general";
 
 const SNAP_POINTS: Array<{ value: number; label: string }> = [
   { value: 1.5, label: "Fast" },
@@ -224,27 +229,17 @@ function getFolderDisplayName(rootFolder: string | null): string {
 }
 
 export const AppearancePopover: React.FC = () => {
-  const presetId = useThemeStore((s) => s.presetId);
-  const setPreset = useThemeStore((s) => s.setPreset);
-  const rightHandColor = useThemeStore((s) => s.rightHandColor);
-  const leftHandColor = useThemeStore((s) => s.leftHandColor);
-  const setRightHandColor = useThemeStore((s) => s.setRightHandColor);
-  const setLeftHandColor = useThemeStore((s) => s.setLeftHandColor);
+  const globalGraphics = useThemeStore((s) => s.globalGraphics);
+  const pieceGraphics = useThemeStore((s) => s.pieceGraphics);
+  const updateGlobalGraphics = useThemeStore((s) => s.updateGlobalGraphics);
+  const enablePieceGraphics = useThemeStore((s) => s.enablePieceGraphics);
+  const setPieceGraphicsEnabled = useThemeStore((s) => s.setPieceGraphicsEnabled);
+  const updatePieceGraphics = useThemeStore((s) => s.updatePieceGraphics);
+  const clearPieceGraphics = useThemeStore((s) => s.clearPieceGraphics);
+  const flushPieceGraphicsSave = useThemeStore((s) => s.flushPieceGraphicsSave);
 
-  const noteGlowEnabled = useThemeStore((s) => s.noteGlowEnabled);
-  const setNoteGlowEnabled = useThemeStore((s) => s.setNoteGlowEnabled);
-  const noteStyle = useThemeStore((s) => s.noteStyle);
-  const setNoteStyle = useThemeStore((s) => s.setNoteStyle);
-  const vfx = useThemeStore((s) => s.vfx);
-  const toggleVfxLayer = useThemeStore((s) => s.toggleVfxLayer);
   const keyboardVignette = useThemeStore((s) => s.keyboardVignette);
   const setKeyboardVignette = useThemeStore((s) => s.setKeyboardVignette);
-  const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
-  const setStageGlowEnabled = useThemeStore((s) => s.setStageGlowEnabled);
-  const reactiveBackdropEnabled = useThemeStore((s) => s.reactiveBackdropEnabled);
-  const setReactiveBackdropEnabled = useThemeStore((s) => s.setReactiveBackdropEnabled);
-  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
-  const setGlobalBackdrop = useThemeStore((s) => s.setGlobalBackdrop);
   const showOctaveGuides = useThemeStore((s) => s.showOctaveGuides);
   const setShowOctaveGuides = useThemeStore((s) => s.setShowOctaveGuides);
   const showMeasureLines = useThemeStore((s) => s.showMeasureLines);
@@ -283,22 +278,18 @@ export const AppearancePopover: React.FC = () => {
   const rootFolder = useLibraryStore((s) => s.rootFolder);
   const selectFolder = useLibraryStore((s) => s.selectFolder);
   const activeSong = useLibraryStore((s) => s.activeSong);
-  const activeSongBackgroundJson = useLibraryStore(
-    (s) => s.activeSongSettings?.backgroundJson
-  );
   const viewMode = useViewStore((s) => s.viewMode);
-  const hasCustomPieceBackdrop =
-    viewMode === "song" &&
-    activeSong !== null &&
-    parseBackdropConfig(activeSongBackgroundJson) !== null;
+  const inSongView = viewMode === "song" && activeSong !== null;
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("graphics");
+  const [graphicsScope, setGraphicsScope] = useState<"global" | "piece">("global");
   const [isSliderHovered, setIsSliderHovered] = useState(false);
   const [isSliderDragging, setIsSliderDragging] = useState(false);
   const [deleteSfOpen, setDeleteSfOpen] = useState(false);
   const [isDeletingSf, setIsDeletingSf] = useState(false);
   const [deleteSfError, setDeleteSfError] = useState<string | null>(null);
+  const [deletePieceGfxOpen, setDeletePieceGfxOpen] = useState(false);
 
   const activeSoundFont = soundfonts.find((sf) => sf.path === activeSoundFontPath) ?? null;
 
@@ -330,9 +321,42 @@ export const AppearancePopover: React.FC = () => {
     return () => window.removeEventListener("pointerup", handleUp);
   }, [isSliderDragging]);
 
+  // Reset scope cleanly if leaving Song View while popover is open
+  useEffect(() => {
+    if (!inSongView) {
+      setGraphicsScope("global");
+    }
+  }, [inSongView]);
+
+  const handlePopoverOpenChange = (open: boolean) => {
+    if (open) {
+      const piece = useThemeStore.getState().pieceGraphics;
+      setGraphicsScope(inSongView && piece?.enabled ? "piece" : "global");
+    } else {
+      flushPieceGraphicsSave();
+    }
+    setPopoverOpen(open);
+  };
+
+  const isEditingPiece = inSongView && graphicsScope === "piece";
+  const showPieceEmptyCta = isEditingPiece && pieceGraphics === null;
+  const displayGraphics =
+    isEditingPiece && pieceGraphics ? pieceGraphics : globalGraphics;
+
+  const patchGraphics = (
+    patch: GraphicsConfigPatch,
+    options?: { debounce?: boolean }
+  ) => {
+    if (isEditingPiece) {
+      updatePieceGraphics(patch, options);
+    } else {
+      updateGlobalGraphics(patch);
+    }
+  };
+
   return (
     <>
-      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+      <Popover open={popoverOpen} onOpenChange={handlePopoverOpenChange}>
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
@@ -360,7 +384,7 @@ export const AppearancePopover: React.FC = () => {
               <span className="text-xs font-semibold text-zinc-200">
                 Studio Settings
               </span>
-              <StudioUpdateCluster onClosePopover={() => setPopoverOpen(false)} />
+              <StudioUpdateCluster onClosePopover={() => handlePopoverOpenChange(false)} />
             </div>
 
             <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
@@ -368,7 +392,7 @@ export const AppearancePopover: React.FC = () => {
                 [
                   { id: "graphics", label: "Graphics" },
                   { id: "sound", label: "Sound" },
-                  { id: "practice", label: "Practice" },
+                  { id: "general", label: "General" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -388,231 +412,301 @@ export const AppearancePopover: React.FC = () => {
           {/* TAB 1: GRAPHICS */}
           {activeTab === "graphics" && (
             <div className="space-y-3">
-              {/* 5 Curated Theme Presets */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
-                  Theme
-                </span>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {THEME_PRESETS.map((p) => {
-                    const isSelected = presetId === p.id;
-                    return (
-                      <Tooltip key={p.id}>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={() => setPreset(p.id)}
-                            className={`h-9 rounded-xl flex items-center justify-center gap-1 cursor-pointer liquid-glass-segment ${isSelected
-                                ? "liquid-glass-segment-active"
-                                : "hover:border-white/20"
-                              }`}
-                            aria-label={p.name}
-                          >
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shadow-[0_0_4px_currentColor]"
-                              style={{
-                                backgroundColor: p.leftHandColor,
-                                color: p.leftHandColor,
-                              }}
-                            />
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shadow-[0_0_4px_currentColor]"
-                              style={{
-                                backgroundColor: p.rightHandColor,
-                                color: p.rightHandColor,
-                              }}
-                            />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top">
-                          <span>{p.name}</span>
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Custom Hand Colors */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg liquid-glass-btn cursor-pointer transition-all">
-                  <span className="text-[11px] text-zinc-300">Left Hand</span>
-                  <input
-                    type="color"
-                    value={leftHandColor}
-                    onChange={(e) => setLeftHandColor(e.target.value)}
-                    className="w-4 h-4 rounded-full border-0 p-0 cursor-pointer bg-transparent"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg liquid-glass-btn cursor-pointer transition-all">
-                  <span className="text-[11px] text-zinc-300">Right Hand</span>
-                  <input
-                    type="color"
-                    value={rightHandColor}
-                    onChange={(e) => setRightHandColor(e.target.value)}
-                    className="w-4 h-4 rounded-full border-0 p-0 cursor-pointer bg-transparent"
-                  />
-                </label>
-              </div>
-
-              <Separator className="bg-white/[0.08]" />
-
-              <div className="space-y-2">
+              {inSongView && (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
-                    Note Style
-                  </span>
-                  <div className="grid grid-cols-4 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
-                    {(
-                      [
-                        { id: "classic", label: "Classic" },
-                        { id: "ribbon", label: "Ribbon" },
-                        { id: "glass", label: "Glass" },
-                        { id: "comet", label: "Comet" },
-                      ] as readonly { id: NoteStyleId; label: string }[]
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setNoteStyle(opt.id)}
-                        className={`py-1 text-[10.5px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
-                          noteStyle === opt.id
-                            ? "liquid-glass-segment-active text-zinc-100"
-                            : "text-zinc-400 hover:text-zinc-200"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Note Glow</span>
-                  </div>
-                  <Switch
-                    checked={noteGlowEnabled}
-                    onCheckedChange={setNoteGlowEnabled}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Particles</span>
-                  </div>
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
-                    {(
-                      ["stars", "sparks"] as readonly VfxLayer[]
-                    ).map((layer) => {
-                      const isOn = vfx[layer];
-                      return (
-                        <button
-                          key={layer}
-                          type="button"
-                          aria-pressed={isOn}
-                          onClick={() => toggleVfxLayer(layer)}
-                          className={`px-2 py-0.5 text-[10px] font-medium rounded-full cursor-pointer transition-all capitalize liquid-glass-segment ${isOn
-                              ? "liquid-glass-segment-active text-zinc-100"
-                              : "text-zinc-400 hover:text-zinc-200"
-                            }`}
-                        >
-                          {layer}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Contrast className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>Keyboard Vignette</span>
-                  </div>
-                  <Switch
-                    checked={keyboardVignette}
-                    onCheckedChange={setKeyboardVignette}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Columns3 className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>Octave Guides</span>
-                  </div>
-                  <Switch
-                    checked={showOctaveGuides}
-                    onCheckedChange={setShowOctaveGuides}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Rows3 className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>Measure Lines</span>
-                  </div>
-                  <Switch
-                    checked={showMeasureLines}
-                    onCheckedChange={setShowMeasureLines}
-                  />
-                </div>
-              </div>
-
-              <Separator className="bg-white/[0.08]" />
-
-              {/* Stage Backdrop (Global Default) */}
-              <div className="space-y-2.5">
-                <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
-                  Stage Backdrop
-                </span>
-                {hasCustomPieceBackdrop && (
-                  <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-2 flex items-center justify-between gap-2">
-                    <p className="text-[10.5px] leading-snug text-amber-200/90">
-                      Overridden by this piece&apos;s custom backdrop.
-                    </p>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => {
-                        setPopoverOpen(false);
-                        window.dispatchEvent(
-                          new CustomEvent("aurelia:open-piece-background")
-                        );
+                        setGraphicsScope("global");
+                        if (pieceGraphics?.enabled) {
+                          setPieceGraphicsEnabled(false);
+                        }
                       }}
-                      className="shrink-0 h-6 px-2 rounded-md liquid-glass-btn text-[10.5px] font-medium text-amber-200 hover:text-white cursor-pointer transition-all"
+                      className={`py-1 text-[11px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
+                        graphicsScope === "global"
+                          ? "liquid-glass-segment-active text-zinc-100"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
                     >
-                      Edit Piece
+                      Global
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGraphicsScope("piece");
+                        if (pieceGraphics && !pieceGraphics.enabled) {
+                          setPieceGraphicsEnabled(true);
+                        }
+                      }}
+                      title={activeSong?.title}
+                      className={`min-w-0 py-1 px-2 text-[11px] font-medium rounded-full cursor-pointer transition-all flex items-center justify-center gap-1.5 liquid-glass-segment ${
+                        graphicsScope === "piece"
+                          ? "liquid-glass-segment-active text-zinc-100"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <span className="truncate">{activeSong?.title ?? "This Piece"}</span>
+                      {pieceGraphics !== null && (
+                        <span
+                          className={`shrink-0 w-1.5 h-1.5 rounded-full ${
+                            pieceGraphics.enabled ? "bg-primary" : "bg-zinc-400/70"
+                          }`}
+                        />
+                      )}
                     </button>
                   </div>
-                )}
-                <BackgroundPicker
-                  value={globalBackdrop}
-                  onChange={(next) => setGlobalBackdrop(next)}
-                />
 
-                <div className="flex items-center justify-between pt-0.5">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Layers className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Keybed Mist</span>
-                  </div>
-                  <Switch
-                    checked={stageGlowEnabled}
-                    onCheckedChange={setStageGlowEnabled}
-                  />
+                  {graphicsScope === "piece" && pieceGraphics !== null && activeSong && (
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <span className="text-[10.5px] text-zinc-400 truncate">
+                        Custom graphics
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDeletePieceGfxOpen(true)}
+                        className="shrink-0 h-5 px-2 rounded-md liquid-glass-btn text-[10px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 flex items-center gap-1 cursor-pointer transition-all"
+                      >
+                        <Trash2 className="w-2.5 h-2.5" />
+                        <span>Delete Piece Settings</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
-                    <Activity className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Reactive Atmosphere</span>
-                  </div>
-                  <Switch
-                    checked={reactiveBackdropEnabled}
-                    onCheckedChange={setReactiveBackdropEnabled}
-                  />
+              {showPieceEmptyCta ? (
+                <div className="rounded-xl border border-white/[0.08] bg-black/30 p-3.5 space-y-2.5 text-center">
+                  <p className="text-xs text-zinc-300">
+                    Inheriting Global graphics.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={enablePieceGraphics}
+                    className="w-full h-8 rounded-xl liquid-glass-accent text-xs font-semibold text-primary cursor-pointer transition-all"
+                  >
+                    Customize this Piece
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <>
+                  {/* 5 Curated Theme Presets */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
+                      Theme
+                    </span>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {THEME_PRESETS.map((p) => {
+                        const isSelected = displayGraphics.presetId === p.id;
+                        return (
+                          <Tooltip key={p.id}>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={() =>
+                                  patchGraphics({
+                                    presetId: p.id,
+                                    leftHandColor: p.leftHandColor,
+                                    rightHandColor: p.rightHandColor,
+                                  })
+                                }
+                                className={`h-9 rounded-xl flex items-center justify-center gap-1 cursor-pointer liquid-glass-segment ${isSelected
+                                    ? "liquid-glass-segment-active"
+                                    : "hover:border-white/20"
+                                  }`}
+                                aria-label={p.name}
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shadow-[0_0_4px_currentColor]"
+                                  style={{
+                                    backgroundColor: p.leftHandColor,
+                                    color: p.leftHandColor,
+                                  }}
+                                />
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shadow-[0_0_4px_currentColor]"
+                                  style={{
+                                    backgroundColor: p.rightHandColor,
+                                    color: p.rightHandColor,
+                                  }}
+                                />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">
+                              <span>{p.name}</span>
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Custom Hand Colors */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg liquid-glass-btn cursor-pointer transition-all">
+                      <span className="text-[11px] text-zinc-300">Left Hand</span>
+                      <input
+                        type="color"
+                        value={displayGraphics.leftHandColor}
+                        onChange={(e) =>
+                          patchGraphics(
+                            { presetId: "custom", leftHandColor: e.target.value },
+                            { debounce: true }
+                          )
+                        }
+                        className="w-4 h-4 rounded-full border-0 p-0 cursor-pointer bg-transparent"
+                      />
+                    </label>
+
+                    <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg liquid-glass-btn cursor-pointer transition-all">
+                      <span className="text-[11px] text-zinc-300">Right Hand</span>
+                      <input
+                        type="color"
+                        value={displayGraphics.rightHandColor}
+                        onChange={(e) =>
+                          patchGraphics(
+                            { presetId: "custom", rightHandColor: e.target.value },
+                            { debounce: true }
+                          )
+                        }
+                        className="w-4 h-4 rounded-full border-0 p-0 cursor-pointer bg-transparent"
+                      />
+                    </label>
+                  </div>
+
+                  <Separator className="bg-white/[0.08]" />
+
+                  <div className="space-y-2">
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
+                        Note Style
+                      </span>
+                      <div className="grid grid-cols-4 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
+                        {(
+                          [
+                            { id: "classic", label: "Classic" },
+                            { id: "ribbon", label: "Ribbon" },
+                            { id: "glass", label: "Glass" },
+                            { id: "comet", label: "Comet" },
+                          ] as readonly { id: NoteStyleId; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => patchGraphics({ noteStyle: opt.id })}
+                            className={`py-1 text-[10.5px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
+                              displayGraphics.noteStyle === opt.id
+                                ? "liquid-glass-segment-active text-zinc-100"
+                                : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                        <Sun className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Note Glow</span>
+                      </div>
+                      <Switch
+                        checked={displayGraphics.noteGlowEnabled}
+                        onCheckedChange={(checked) =>
+                          patchGraphics({ noteGlowEnabled: checked })
+                        }
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Particles</span>
+                      </div>
+                      <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
+                        {(
+                          ["stars", "sparks"] as readonly VfxLayer[]
+                        ).map((layer) => {
+                          const isOn = displayGraphics.vfx[layer];
+                          return (
+                            <button
+                              key={layer}
+                              type="button"
+                              aria-pressed={isOn}
+                              onClick={() =>
+                                patchGraphics({
+                                  vfx: {
+                                    ...displayGraphics.vfx,
+                                    [layer]: !displayGraphics.vfx[layer],
+                                  },
+                                })
+                              }
+                              className={`px-2 py-0.5 text-[10px] font-medium rounded-full cursor-pointer transition-all capitalize liquid-glass-segment ${isOn
+                                  ? "liquid-glass-segment-active text-zinc-100"
+                                  : "text-zinc-400 hover:text-zinc-200"
+                                }`}
+                            >
+                              {layer}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                        <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                        <span>Keybed Mist</span>
+                      </div>
+                      <Switch
+                        checked={displayGraphics.stageGlowEnabled}
+                        onCheckedChange={(checked) =>
+                          patchGraphics({ stageGlowEnabled: checked })
+                        }
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                        <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Reactive Atmosphere</span>
+                      </div>
+                      <Switch
+                        checked={displayGraphics.reactiveBackdropEnabled}
+                        onCheckedChange={(checked) =>
+                          patchGraphics({ reactiveBackdropEnabled: checked })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <Separator className="bg-white/[0.08]" />
+
+                  {/* Stage Backdrop */}
+                  <div className="space-y-2.5">
+                    <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
+                      Stage Backdrop
+                    </span>
+                    <BackgroundPicker
+                      value={displayGraphics.backdrop}
+                      onChange={(next) => {
+                        const prev = displayGraphics.backdrop;
+                        const isSliderOnlyChange =
+                          (next.dim !== prev.dim ||
+                            next.filterStrength !== prev.filterStrength) &&
+                          next.mode === prev.mode &&
+                          next.presetId === prev.presetId &&
+                          next.imageFile === prev.imageFile &&
+                          next.filter === prev.filter;
+                        patchGraphics(
+                          { backdrop: next },
+                          { debounce: isSliderOnlyChange }
+                        );
+                      }}
+                    />
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -784,8 +878,8 @@ export const AppearancePopover: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 3: PRACTICE */}
-          {activeTab === "practice" && (
+          {/* TAB 3: GENERAL */}
+          {activeTab === "general" && (
             <div className="space-y-3">
               {/* Single-Row Snapping Fall Speed Slider */}
               <div className="flex items-center justify-between gap-3">
@@ -882,6 +976,39 @@ export const AppearancePopover: React.FC = () => {
                   <Switch
                     checked={noteHighlightEnabled}
                     onCheckedChange={setNoteHighlightEnabled}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                    <Columns3 className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Octave Guides</span>
+                  </div>
+                  <Switch
+                    checked={showOctaveGuides}
+                    onCheckedChange={setShowOctaveGuides}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                    <Rows3 className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Measure Lines</span>
+                  </div>
+                  <Switch
+                    checked={showMeasureLines}
+                    onCheckedChange={setShowMeasureLines}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-200">
+                    <Contrast className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Keyboard Vignette</span>
+                  </div>
+                  <Switch
+                    checked={keyboardVignette}
+                    onCheckedChange={setKeyboardVignette}
                   />
                 </div>
 
@@ -992,6 +1119,42 @@ export const AppearancePopover: React.FC = () => {
               className="h-8 px-3.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer disabled:opacity-50"
             >
               {isDeletingSf ? "Deleting…" : "Delete"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Piece Graphics Confirmation Dialog */}
+      <Dialog open={deletePieceGfxOpen} onOpenChange={setDeletePieceGfxOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Piece Settings</DialogTitle>
+            <DialogDescription>
+              Delete custom graphics settings for{" "}
+              <span className="text-zinc-200 font-medium">
+                &ldquo;{activeSong?.title}&rdquo;
+              </span>{" "}
+              and revert to Global defaults? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setDeletePieceGfxOpen(false)}
+              className="h-8 px-3 rounded-xl liquid-glass-btn text-xs text-zinc-300 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearPieceGraphics();
+                setGraphicsScope("global");
+                setDeletePieceGfxOpen(false);
+              }}
+              className="h-8 px-3.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+            >
+              Delete
             </button>
           </DialogFooter>
         </DialogContent>

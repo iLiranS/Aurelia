@@ -97,7 +97,7 @@ pub struct SongSettings {
     #[serde(default)]
     pub transpose_semitones: i8,
     #[serde(default)]
-    pub background_json: Option<String>,
+    pub graphics_json: Option<String>,
 }
 
 impl Default for SongSettings {
@@ -112,7 +112,7 @@ impl Default for SongSettings {
             loop_start_sec: None,
             loop_end_sec: None,
             transpose_semitones: 0,
-            background_json: None,
+            graphics_json: None,
         }
     }
 }

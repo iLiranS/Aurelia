@@ -70,7 +70,7 @@ export interface SongSettings {
   loopStartSec: number | null;
   loopEndSec: number | null;
   transposeSemitones?: number;
-  backgroundJson?: string | null;
+  graphicsJson?: string | null;
 }
 
 export type TouchPreset = 'soft' | 'balanced' | 'strong';

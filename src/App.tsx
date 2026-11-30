@@ -11,6 +11,7 @@ import { RecordingReviewDialog } from "@/components/hud/RecordingReviewDialog";
 import { ReleaseNotesDialog } from "@/components/hud/ReleaseNotesDialog";
 import { Toaster } from "@/components/ui/toast";
 import { usePersistSongSettings } from "@/hooks/usePersistSongSettings";
+import { useSyncPieceGraphics } from "@/hooks/useSyncPieceGraphics";
 import { useQwertyPiano } from "@/hooks/useQwertyPiano";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useLibraryStore } from "@/stores/useLibraryStore";
@@ -38,6 +39,8 @@ interface PlaybackClockPayload {
 export const App: React.FC = () => {
   // Debounced SQLite auto-persistence and immediate audio sync hook
   usePersistSongSettings();
+  // Per-piece graphics sync and flush hook
+  useSyncPieceGraphics();
   // Optional 2-octave computer keyboard piano (QWERTY)
   useQwertyPiano();
   // Global customizable keyboard shortcuts dispatcher

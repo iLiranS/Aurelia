@@ -74,7 +74,6 @@ export const TopBar: React.FC = () => {
           <PieceActionsMenu
             filePath={activeSong.filePath}
             title={activeSong.title}
-            contentHash={activeSong.contentHash}
             isActiveSong
             align="start"
             triggerClassName="h-7 w-7 rounded-full liquid-glass-btn text-zinc-300 hover:text-white flex items-center justify-center transition-colors duration-150 cursor-pointer"

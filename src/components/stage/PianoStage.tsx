@@ -27,9 +27,8 @@ import { useThemeStore } from "@/stores/useThemeStore";
 import { usePlaybackStore, cancelCountIn } from "@/stores/usePlaybackStore";
 import { useMidiStore } from "@/stores/useMidiStore";
 import { useViewStore } from "@/stores/useViewStore";
-import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useBackgroundStore } from "@/stores/useBackgroundStore";
-import { DEFAULT_STAGE_BACKDROP, parseBackdropConfig } from "@/types/backdrop";
+import { DEFAULT_STAGE_BACKDROP } from "@/types/backdrop";
 import { activeNotes } from "@/engine/activeNotes";
 import { reactiveEnergy } from "@/engine/reactiveEnergy";
 import { playbackClock } from "@/engine/playbackClock";
@@ -75,9 +74,11 @@ function StageCameraLock() {
  * Vertical octave divider lanes extending across the waterfall with dual-contrast backing over images
  */
 const OctaveDividersInner: React.FC = () => {
-  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
-  const viewMode = useViewStore((s) => s.viewMode);
-  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
+  const backdrop = useThemeStore((s) => s.backdrop);
+  const globalBackdrop = useThemeStore((s) => s.globalGraphics.backdrop);
+  const hasPieceOverride = useThemeStore(
+    (s) => s.pieceGraphics !== null && s.pieceGraphics.enabled
+  );
   const backgroundImages = useBackgroundStore((s) => s.images);
   const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
   const { size } = useThree();
@@ -98,21 +99,16 @@ const OctaveDividersInner: React.FC = () => {
   }, [geometry, material]);
 
   const isImageActive = useMemo(() => {
-    const songBackdrop =
-      viewMode === "song"
-        ? parseBackdropConfig(activeSongSettings?.backgroundJson)
-        : null;
-    const primary = songBackdrop ?? globalBackdrop;
-    if (primary.mode !== "image") return false;
-    if (getImageAssetUrl(primary.imageFile)) return true;
-    if (songBackdrop && globalBackdrop.mode === "image") {
+    if (backdrop.mode !== "image") return false;
+    if (getImageAssetUrl(backdrop.imageFile)) return true;
+    if (hasPieceOverride && globalBackdrop.mode === "image") {
       return Boolean(getImageAssetUrl(globalBackdrop.imageFile));
     }
     return false;
   }, [
-    viewMode,
-    activeSongSettings?.backgroundJson,
+    backdrop,
     globalBackdrop,
+    hasPieceOverride,
     backgroundImages,
     getImageAssetUrl,
   ]);
@@ -334,12 +330,14 @@ const KEY_ENERGY_HALF_WIDTH_BLACK = 0.65;
  */
 const StageAtmosphereActive: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
-  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const backdrop = useThemeStore((s) => s.backdrop);
+  const globalBackdrop = useThemeStore((s) => s.globalGraphics.backdrop);
+  const hasPieceOverride = useThemeStore(
+    (s) => s.pieceGraphics !== null && s.pieceGraphics.enabled
+  );
   const bgColor = useThemeStore((s) => s.bgColor);
   const leftHandColor = useThemeStore((s) => s.leftHandColor);
   const rightHandColor = useThemeStore((s) => s.rightHandColor);
-  const viewMode = useViewStore((s) => s.viewMode);
-  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
   const backgroundImages = useBackgroundStore((s) => s.images);
   const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
   const { size } = useThree();
@@ -390,19 +388,13 @@ const StageAtmosphereActive: React.FC = () => {
   );
 
   const resolvedBackdrop = useMemo(() => {
-    const songBackdrop =
-      viewMode === "song"
-        ? parseBackdropConfig(activeSongSettings?.backgroundJson)
-        : null;
-    const primary = songBackdrop ?? globalBackdrop;
-
-    if (primary.mode === "image") {
-      const primaryUrl = getImageAssetUrl(primary.imageFile);
+    if (backdrop.mode === "image") {
+      const primaryUrl = getImageAssetUrl(backdrop.imageFile);
       if (primaryUrl) {
-        return { config: primary, assetUrl: primaryUrl };
+        return { config: backdrop, assetUrl: primaryUrl };
       }
 
-      if (songBackdrop) {
+      if (hasPieceOverride) {
         if (globalBackdrop.mode === "image") {
           const globalUrl = getImageAssetUrl(globalBackdrop.imageFile);
           if (globalUrl) {
@@ -416,11 +408,11 @@ const StageAtmosphereActive: React.FC = () => {
       return { config: DEFAULT_STAGE_BACKDROP, assetUrl: null };
     }
 
-    return { config: primary, assetUrl: null };
+    return { config: backdrop, assetUrl: null };
   }, [
-    viewMode,
-    activeSongSettings?.backgroundJson,
+    backdrop,
     globalBackdrop,
+    hasPieceOverride,
     backgroundImages,
     getImageAssetUrl,
   ]);
@@ -701,16 +693,10 @@ const StageAtmosphereActive: React.FC = () => {
  */
 const StageAtmosphere: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
-  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
+  const backdrop = useThemeStore((s) => s.backdrop);
   const viewMode = useViewStore((s) => s.viewMode);
-  const activeSongSettings = useLibraryStore((s) => s.activeSongSettings);
 
-  const songBackdrop =
-    viewMode === "song"
-      ? parseBackdropConfig(activeSongSettings?.backgroundJson)
-      : null;
-  const primaryMode = (songBackdrop ?? globalBackdrop).mode;
-  const needsAtmosphere = stageGlowEnabled || primaryMode !== "minimal";
+  const needsAtmosphere = stageGlowEnabled || backdrop.mode !== "minimal";
 
   return (
     <group>

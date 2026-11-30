@@ -459,19 +459,12 @@ export async function openBackgroundsFolder(): Promise<void> {
   await invoke("open_backgrounds_folder");
 }
 
-export async function setSongBackground(
+export async function setSongGraphics(
   contentHash: string,
-  backgroundJson: string | null
+  graphicsJson: string | null
 ): Promise<void> {
   if (!isTauri) return;
-  await invoke("set_song_background", { contentHash, backgroundJson });
-}
-
-export async function getSongSettings(
-  contentHash: string
-): Promise<SongSettings | null> {
-  if (!isTauri) return null;
-  return await invoke<SongSettings>("get_song_settings", { contentHash });
+  await invoke("set_song_graphics", { contentHash, graphicsJson });
 }
 
 export async function pickBackgroundImage(): Promise<string | null> {

@@ -5,7 +5,6 @@ import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useViewStore } from "@/stores/useViewStore";
 import { useBackgroundStore } from "@/stores/useBackgroundStore";
-import { parseBackdropConfig } from "@/types/backdrop";
 import { playbackClock } from "@/engine/playbackClock";
 
 const MAX_VISIBLE_MEASURES = 128;
@@ -181,28 +180,25 @@ const MeasureLinesInner: React.FC = () => {
     []
   );
 
-  const viewMode = useViewStore((s) => s.viewMode);
-  const globalBackdrop = useThemeStore((s) => s.globalBackdrop);
-  const backgroundJson = useLibraryStore(
-    (s) => s.activeSongSettings?.backgroundJson
+  const backdrop = useThemeStore((s) => s.backdrop);
+  const globalBackdrop = useThemeStore((s) => s.globalGraphics.backdrop);
+  const hasPieceOverride = useThemeStore(
+    (s) => s.pieceGraphics !== null && s.pieceGraphics.enabled
   );
   const backgroundImages = useBackgroundStore((s) => s.images);
   const getImageAssetUrl = useBackgroundStore((s) => s.getImageAssetUrl);
 
   const isImageActive = useMemo(() => {
-    const songBackdrop =
-      viewMode === "song" ? parseBackdropConfig(backgroundJson) : null;
-    const primary = songBackdrop ?? globalBackdrop;
-    if (primary.mode !== "image") return false;
-    if (getImageAssetUrl(primary.imageFile)) return true;
-    if (songBackdrop && globalBackdrop.mode === "image") {
+    if (backdrop.mode !== "image") return false;
+    if (getImageAssetUrl(backdrop.imageFile)) return true;
+    if (hasPieceOverride && globalBackdrop.mode === "image") {
       return Boolean(getImageAssetUrl(globalBackdrop.imageFile));
     }
     return false;
   }, [
-    viewMode,
-    backgroundJson,
+    backdrop,
     globalBackdrop,
+    hasPieceOverride,
     backgroundImages,
     getImageAssetUrl,
   ]);

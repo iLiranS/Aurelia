@@ -106,18 +106,3 @@ export function normalizeBackdropConfig(
 
   return { mode, presetId, imageFile, filter, filterStrength, dim };
 }
-
-export function parseBackdropConfig(
-  json: string | null | undefined
-): StageBackdropConfig | null {
-  if (!json || typeof json !== "string") return null;
-  try {
-    const parsed = JSON.parse(json) as Partial<StageBackdropConfig>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    return normalizeBackdropConfig(parsed);
-  } catch {
-    return null;
-  }
-}

@@ -165,8 +165,8 @@ export const TransportDock: React.FC = () => {
                   <span>Click to restart ({restartShortcut})</span>
                 </TooltipContent>
               </Tooltip>
-              <span className="text-zinc-600">/</span>
-              <span className="text-zinc-500">{formatTime(durationSec)}</span>
+              <span className="text-zinc-500">/</span>
+              <span className="text-zinc-400">{formatTime(durationSec)}</span>
             </div>
           </div>
 

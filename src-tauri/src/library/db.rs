@@ -132,7 +132,7 @@ impl LibraryDb {
                 loop_start_sec REAL,
                 loop_end_sec REAL,
                 transpose_semitones INTEGER NOT NULL DEFAULT 0,
-                background_json TEXT,
+                graphics_json TEXT,
                 FOREIGN KEY (content_hash) REFERENCES songs(content_hash) ON DELETE CASCADE
             );
 
@@ -143,7 +143,7 @@ impl LibraryDb {
         .map_err(|e| format!("Failed to initialize database tables: {}", e))?;
 
         // Non-destructive migrations for existing song_settings tables
-        let (has_transpose_col, has_background_col) = {
+        let (has_transpose_col, has_graphics_col) = {
             let mut stmt = conn
                 .prepare("PRAGMA table_info(song_settings)")
                 .map_err(|e| format!("Failed to inspect song_settings columns: {}", e))?;
@@ -151,15 +151,15 @@ impl LibraryDb {
                 .query_map([], |row| row.get::<_, String>(1))
                 .map_err(|e| format!("Failed to read song_settings columns: {}", e))?;
             let mut has_transpose = false;
-            let mut has_background = false;
+            let mut has_graphics = false;
             for name in col_names.flatten() {
                 if name == "transpose_semitones" {
                     has_transpose = true;
-                } else if name == "background_json" {
-                    has_background = true;
+                } else if name == "graphics_json" {
+                    has_graphics = true;
                 }
             }
-            (has_transpose, has_background)
+            (has_transpose, has_graphics)
         };
         if !has_transpose_col {
             conn.execute(
@@ -168,12 +168,12 @@ impl LibraryDb {
             )
             .map_err(|e| format!("Failed to add transpose_semitones column: {}", e))?;
         }
-        if !has_background_col {
+        if !has_graphics_col {
             conn.execute(
-                "ALTER TABLE song_settings ADD COLUMN background_json TEXT",
+                "ALTER TABLE song_settings ADD COLUMN graphics_json TEXT",
                 [],
             )
-            .map_err(|e| format!("Failed to add background_json column: {}", e))?;
+            .map_err(|e| format!("Failed to add graphics_json column: {}", e))?;
         }
 
         if current_version < SCHEMA_VERSION {
@@ -621,7 +621,7 @@ impl LibraryDb {
             .prepare(
                 "SELECT track_hands_json, split_point_midi, use_split_point,
                         tempo_scale, loop_enabled, loop_start_sec, loop_end_sec,
-                        transpose_semitones, background_json
+                        transpose_semitones, graphics_json
                  FROM song_settings
                  WHERE content_hash = ?1",
             )
@@ -639,7 +639,7 @@ impl LibraryDb {
             let loop_start_sec: Option<f64> = row.get(5).map_err(|e| e.to_string())?;
             let loop_end_sec: Option<f64> = row.get(6).map_err(|e| e.to_string())?;
             let transpose_raw: i64 = row.get(7).unwrap_or(0);
-            let background_json: Option<String> = row.get(8).unwrap_or(None);
+            let graphics_json: Option<String> = row.get(8).unwrap_or(None);
 
             Ok(SongSettings {
                 content_hash: content_hash.to_string(),
@@ -651,7 +651,7 @@ impl LibraryDb {
                 loop_start_sec,
                 loop_end_sec,
                 transpose_semitones: transpose_raw.clamp(-12, 12) as i8,
-                background_json,
+                graphics_json,
             })
         } else {
             Ok(SongSettings {
@@ -684,7 +684,7 @@ impl LibraryDb {
             "INSERT INTO song_settings (
                 content_hash, track_hands_json, split_point_midi, use_split_point,
                 tempo_scale, loop_enabled, loop_start_sec, loop_end_sec,
-                transpose_semitones, background_json
+                transpose_semitones, graphics_json
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(content_hash) DO UPDATE SET
                 track_hands_json = excluded.track_hands_json,
@@ -705,7 +705,7 @@ impl LibraryDb {
                 settings.loop_start_sec,
                 settings.loop_end_sec,
                 settings.transpose_semitones.clamp(-12, 12) as i64,
-                settings.background_json,
+                settings.graphics_json,
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -713,11 +713,11 @@ impl LibraryDb {
         Ok(())
     }
 
-    /// Updates only the per-piece `background_json` column while preserving all other song settings.
-    pub fn update_song_background(
+    /// Updates only the per-piece `graphics_json` column while preserving all other song settings.
+    pub fn update_song_graphics(
         &self,
         content_hash: &str,
-        background_json: Option<&str>,
+        graphics_json: Option<&str>,
     ) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
 
@@ -734,11 +734,11 @@ impl LibraryDb {
         }
 
         conn.execute(
-            "INSERT INTO song_settings (content_hash, background_json)
+            "INSERT INTO song_settings (content_hash, graphics_json)
              VALUES (?1, ?2)
              ON CONFLICT(content_hash) DO UPDATE SET
-                background_json = excluded.background_json",
-            params![content_hash, background_json],
+                graphics_json = excluded.graphics_json",
+            params![content_hash, graphics_json],
         )
         .map_err(|e| e.to_string())?;
 
@@ -875,14 +875,14 @@ mod tests {
     }
 
     #[test]
-    fn test_db_background_json_persistence() {
+    fn test_db_graphics_json_persistence() {
         let db = LibraryDb::new_in_memory().expect("Failed to create in-memory db");
-        let summary = sample_summary("bg_hash", "/music/river.mid", "River Flows");
+        let summary = sample_summary("gfx_hash", "/music/river.mid", "River Flows");
         db.upsert_song(&summary, 2048, 2000).unwrap();
 
-        // Default background_json is None
-        let initial = db.get_song_settings("bg_hash").unwrap();
-        assert!(initial.background_json.is_none());
+        // Default graphics_json is None
+        let initial = db.get_song_settings("gfx_hash").unwrap();
+        assert!(initial.graphics_json.is_none());
 
         // Save tempo & transpose first
         let mut settings = initial;
@@ -890,24 +890,24 @@ mod tests {
         settings.transpose_semitones = 2;
         db.save_song_settings(&settings).unwrap();
 
-        // Partial update sets background_json while preserving tempo_scale & transpose_semitones
-        let payload = r#"{"mode":"image","presetId":"aurora","imageFile":"forest.webp","filter":"reeded","dim":0.55}"#;
-        db.update_song_background("bg_hash", Some(payload)).unwrap();
+        // Partial update sets graphics_json while preserving tempo_scale & transpose_semitones
+        let payload = r##"{"presetId":"midnight-opal","rightHandColor":"#7dd3fc","leftHandColor":"#a78bfa","noteStyle":"classic","noteGlowEnabled":true,"vfx":{"stars":true,"sparks":true},"stageGlowEnabled":true,"reactiveBackdropEnabled":true,"backdrop":{"mode":"image","presetId":"aurora","imageFile":"forest.webp","filter":"ink","filterStrength":0.75,"dim":0.55}}"##;
+        db.update_song_graphics("gfx_hash", Some(payload)).unwrap();
 
-        let after_set = db.get_song_settings("bg_hash").unwrap();
-        assert_eq!(after_set.background_json.as_deref(), Some(payload));
+        let after_set = db.get_song_settings("gfx_hash").unwrap();
+        assert_eq!(after_set.graphics_json.as_deref(), Some(payload));
         assert_eq!(after_set.tempo_scale, 0.85);
         assert_eq!(after_set.transpose_semitones, 2);
 
         // Clearing back to None preserves other settings
-        db.update_song_background("bg_hash", None).unwrap();
-        let after_clear = db.get_song_settings("bg_hash").unwrap();
-        assert!(after_clear.background_json.is_none());
+        db.update_song_graphics("gfx_hash", None).unwrap();
+        let after_clear = db.get_song_settings("gfx_hash").unwrap();
+        assert!(after_clear.graphics_json.is_none());
         assert_eq!(after_clear.tempo_scale, 0.85);
         assert_eq!(after_clear.transpose_semitones, 2);
 
         // Missing song hash never inserts an orphan row
-        db.update_song_background("missing_hash", Some(payload)).unwrap();
+        db.update_song_graphics("missing_hash", Some(payload)).unwrap();
         let count: i64 = {
             let conn = db.conn.lock().unwrap();
             conn.query_row(

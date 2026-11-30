@@ -12,7 +12,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::library::db::LibraryDb;
-use crate::midi::SongSettings;
 
 const ALLOWED_IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const THUMB_MAX_WIDTH: u32 = 320;
@@ -519,20 +518,12 @@ pub fn open_backgrounds_folder(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_song_background(
+pub fn set_song_graphics(
     db: State<'_, Arc<LibraryDb>>,
     content_hash: String,
-    background_json: Option<String>,
+    graphics_json: Option<String>,
 ) -> Result<(), String> {
-    db.update_song_background(&content_hash, background_json.as_deref())
-}
-
-#[tauri::command]
-pub fn get_song_settings(
-    db: State<'_, Arc<LibraryDb>>,
-    content_hash: String,
-) -> Result<SongSettings, String> {
-    db.get_song_settings(&content_hash)
+    db.update_song_graphics(&content_hash, graphics_json.as_deref())
 }
 
 #[cfg(test)]

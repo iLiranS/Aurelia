@@ -280,7 +280,6 @@ export const SongListRow: React.FC<SongListRowProps> = ({
         <PieceActionsMenu
           filePath={song.filePath}
           title={song.title}
-          contentHash={song.contentHash}
           contextPos={contextPos}
           onContextPosClear={() => setContextPos(null)}
           triggerClassName="w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"

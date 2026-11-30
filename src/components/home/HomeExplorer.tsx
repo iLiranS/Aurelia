@@ -547,66 +547,77 @@ export const HomeExplorer: React.FC = () => {
       {/* Transparent Floating Topbar */}
       <div className="relative h-12 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
         {/* Left: Root Folder Breadcrumbs & Dedicated Add MIDI / New Folder Buttons */}
-        <div className="flex items-center gap-1.5 min-w-0 z-10">
+        <div className="flex items-center gap-2 min-w-0 z-10">
           {rootFolder && (
             <>
-              {breadcrumbs.length > 0 ? (
-                <>
-                  <button
-                    onClick={() => setCurrentFolderPath("")}
-                    className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer truncate max-w-[120px] shrink-0"
-                  >
+              <nav
+                aria-label="Folder breadcrumb"
+                className="h-8 px-2.5 rounded-full bg-[#101117]/75 backdrop-blur-md border border-white/[0.10] flex items-center gap-1 min-w-0 shadow-sm"
+              >
+                {breadcrumbs.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentFolderPath("")}
+                      className="px-1.5 py-0.5 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer truncate max-w-[120px] shrink-0"
+                    >
+                      {rootFolderName}
+                    </button>
+
+                    {breadcrumbs.length > 2 && (
+                      <>
+                        <ChevronRight className="w-3.5 h-3.5 text-zinc-400/80 shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCurrentFolderPath(breadcrumbs.slice(0, breadcrumbs.length - 2).join("/"))
+                          }
+                          className="px-1 py-0.5 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                          title={breadcrumbs.slice(0, breadcrumbs.length - 2).join(" / ")}
+                        >
+                          …
+                        </button>
+                      </>
+                    )}
+
+                    {breadcrumbs.length >= 2 && (
+                      <>
+                        <ChevronRight className="w-3.5 h-3.5 text-zinc-400/80 shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCurrentFolderPath(breadcrumbs.slice(0, breadcrumbs.length - 1).join("/"))
+                          }
+                          className="px-1.5 py-0.5 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer truncate max-w-[110px]"
+                        >
+                          {breadcrumbs[breadcrumbs.length - 2]}
+                        </button>
+                      </>
+                    )}
+
+                    <ChevronRight className="w-3.5 h-3.5 text-zinc-400/80 shrink-0" />
+                    <span className="px-1 text-xs text-zinc-50 font-semibold truncate max-w-[130px]">
+                      {breadcrumbs[breadcrumbs.length - 1]}
+                    </span>
+                  </>
+                ) : (
+                  <span className="px-1 text-xs font-semibold text-zinc-100 truncate max-w-[180px]">
                     {rootFolderName}
-                  </button>
-
-                  {breadcrumbs.length > 2 && (
-                    <>
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
-                      <button
-                        onClick={() =>
-                          setCurrentFolderPath(breadcrumbs.slice(0, breadcrumbs.length - 2).join("/"))
-                        }
-                        className="text-xs text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
-                        title={breadcrumbs.slice(0, breadcrumbs.length - 2).join(" / ")}
-                      >
-                        …
-                      </button>
-                    </>
-                  )}
-
-                  {breadcrumbs.length >= 2 && (
-                    <>
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
-                      <button
-                        onClick={() =>
-                          setCurrentFolderPath(breadcrumbs.slice(0, breadcrumbs.length - 1).join("/"))
-                        }
-                        className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer truncate max-w-[110px]"
-                      >
-                        {breadcrumbs[breadcrumbs.length - 2]}
-                      </button>
-                    </>
-                  )}
-
-                  <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
-                  <span className="text-xs text-zinc-100 font-medium truncate max-w-[120px]">
-                    {breadcrumbs[breadcrumbs.length - 1]}
                   </span>
-                </>
-              ) : (
-                <span className="text-xs font-medium text-zinc-200 truncate max-w-[180px]">
-                  {rootFolderName}
-                </span>
-              )}
+                )}
+
+                {!hasSearch && (
+                  <span
+                    className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/[0.08] border border-white/[0.08] text-[10.5px] font-mono tabular-nums text-zinc-200 leading-none shrink-0"
+                    title={`${folderSongs.length} pieces`}
+                  >
+                    {folderSongs.length}
+                  </span>
+                )}
+              </nav>
 
               {!hasSearch && (
                 <>
-                  <span className="text-[11px] font-mono tabular-nums text-zinc-500 shrink-0">
-                    ({folderSongs.length})
-                  </span>
-
-                  <span aria-hidden="true" className="h-3 w-px bg-white/[0.08] mx-0.5 shrink-0" />
-
                   <Popover open={addMenuOpen} onOpenChange={setAddMenuOpen}>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -677,8 +688,8 @@ export const HomeExplorer: React.FC = () => {
         </div>
 
         {/* Center: Search Pieces */}
-        <div className="group absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80 h-8 px-3 rounded-full liquid-glass-input hover:border-white/[0.14] hover:bg-white/[0.055] flex items-center gap-1.5 transition-all">
-          <Search className="w-3.5 h-3.5 text-zinc-400 group-focus-within:text-primary transition-colors shrink-0 pointer-events-none" />
+        <div className="group absolute left-1/2 -translate-x-1/2 w-56 sm:w-72 md:w-80 h-8 px-3 rounded-full liquid-glass-input backdrop-blur-md !bg-[#101117]/80 !border-white/[0.12] hover:!border-white/[0.22] hover:!bg-[#14151d]/85 flex items-center gap-1.5 transition-all shadow-sm">
+          <Search className="w-3.5 h-3.5 text-zinc-300 group-focus-within:text-primary transition-colors shrink-0 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
@@ -698,7 +709,7 @@ export const HomeExplorer: React.FC = () => {
                 }
               }
             }}
-            className="flex-1 min-w-0 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-300/80 focus:outline-none"
           />
           {searchQuery ? (
             <>
@@ -731,7 +742,7 @@ export const HomeExplorer: React.FC = () => {
           ) : (
             searchShortcut &&
             searchShortcut !== "—" && (
-              <kbd className="hidden sm:inline-flex items-center gap-[3px] px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-white/[0.04] border border-white/[0.08] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
+              <kbd className="hidden sm:inline-flex items-center gap-[3px] px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 bg-white/[0.08] border border-white/[0.14] rounded-md pointer-events-none shrink-0 group-focus-within:opacity-0 transition-opacity">
                 {searchShortcut
                   .split(/(?<=[⌘⌃⇧⌥])/)
                   .filter(Boolean)
