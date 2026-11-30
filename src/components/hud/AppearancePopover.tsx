@@ -39,7 +39,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
-import { useThemeStore, THEME_PRESETS, type VfxLayer } from "@/stores/useThemeStore";
+import { useThemeStore, THEME_PRESETS, type VfxLayer, type NoteStyleId } from "@/stores/useThemeStore";
 import { BackgroundPicker } from "@/components/hud/BackgroundPicker";
 import { VolumeControls } from "@/components/hud/QuickVolumePopover";
 import {
@@ -233,6 +233,8 @@ export const AppearancePopover: React.FC = () => {
 
   const noteGlowEnabled = useThemeStore((s) => s.noteGlowEnabled);
   const setNoteGlowEnabled = useThemeStore((s) => s.setNoteGlowEnabled);
+  const noteStyle = useThemeStore((s) => s.noteStyle);
+  const setNoteStyle = useThemeStore((s) => s.setNoteStyle);
   const vfx = useThemeStore((s) => s.vfx);
   const toggleVfxLayer = useThemeStore((s) => s.toggleVfxLayer);
   const keyboardVignette = useThemeStore((s) => s.keyboardVignette);
@@ -361,7 +363,7 @@ export const AppearancePopover: React.FC = () => {
               <StudioUpdateCluster onClosePopover={() => setPopoverOpen(false)} />
             </div>
 
-            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
+            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
               {(
                 [
                   { id: "graphics", label: "Graphics" },
@@ -372,7 +374,7 @@ export const AppearancePopover: React.FC = () => {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`py-1 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${activeTab === tab.id
+                  className={`py-1 text-[11px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${activeTab === tab.id
                       ? "liquid-glass-segment-active text-zinc-100"
                       : "text-zinc-400 hover:text-zinc-200"
                     }`}
@@ -456,6 +458,35 @@ export const AppearancePopover: React.FC = () => {
               <Separator className="bg-white/[0.08]" />
 
               <div className="space-y-2">
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">
+                    Note Style
+                  </span>
+                  <div className="grid grid-cols-4 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
+                    {(
+                      [
+                        { id: "classic", label: "Classic" },
+                        { id: "ribbon", label: "Ribbon" },
+                        { id: "glass", label: "Glass" },
+                        { id: "comet", label: "Comet" },
+                      ] as readonly { id: NoteStyleId; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setNoteStyle(opt.id)}
+                        className={`py-1 text-[10.5px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
+                          noteStyle === opt.id
+                            ? "liquid-glass-segment-active text-zinc-100"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs text-zinc-200">
                     <Sun className="w-3.5 h-3.5 text-amber-400" />
@@ -472,7 +503,7 @@ export const AppearancePopover: React.FC = () => {
                     <Sparkles className="w-3.5 h-3.5 text-sky-400" />
                     <span>Particles</span>
                   </div>
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-black/40 border border-white/[0.08]">
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
                     {(
                       ["stars", "sparks"] as readonly VfxLayer[]
                     ).map((layer) => {
@@ -483,7 +514,7 @@ export const AppearancePopover: React.FC = () => {
                           type="button"
                           aria-pressed={isOn}
                           onClick={() => toggleVfxLayer(layer)}
-                          className={`px-2 py-0.5 text-[10px] font-medium rounded-md cursor-pointer transition-all capitalize liquid-glass-segment ${isOn
+                          className={`px-2 py-0.5 text-[10px] font-medium rounded-full cursor-pointer transition-all capitalize liquid-glass-segment ${isOn
                               ? "liquid-glass-segment-active text-zinc-100"
                               : "text-zinc-400 hover:text-zinc-200"
                             }`}
@@ -690,12 +721,12 @@ export const AppearancePopover: React.FC = () => {
               {/* Touch Feel Pills */}
               <div className="flex items-center justify-between text-xs">
                 <span className="text-zinc-200">Touch Feel</span>
-                <div className="flex items-center p-0.5 rounded-lg bg-black/40 border border-white/[0.08]">
+                <div className="flex items-center p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
                   {(["soft", "balanced", "strong"] as const).map((t) => (
                     <button
                       key={t}
                       onClick={() => setTouch(t)}
-                      className={`px-2 py-0.5 text-[11px] font-medium rounded-md cursor-pointer transition-all capitalize liquid-glass-segment ${touch === t
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded-full cursor-pointer transition-all capitalize liquid-glass-segment ${touch === t
                           ? "liquid-glass-segment-active text-zinc-100"
                           : "text-zinc-400 hover:text-zinc-200"
                         }`}
@@ -728,10 +759,10 @@ export const AppearancePopover: React.FC = () => {
                     <Flame className="w-3.5 h-3.5 text-amber-400" />
                     <span>Preview Start</span>
                   </div>
-                  <div className="flex items-center p-0.5 rounded-lg bg-black/40 border border-white/[0.08]">
+                  <div className="flex items-center p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
                     <button
                       onClick={() => setPreviewStartMode("peak")}
-                      className={`px-2 py-0.5 text-[11px] font-medium rounded-md cursor-pointer liquid-glass-segment ${previewStartMode === "peak"
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded-full cursor-pointer liquid-glass-segment ${previewStartMode === "peak"
                           ? "liquid-glass-segment-active text-zinc-100"
                           : "text-zinc-400 hover:text-zinc-200"
                         }`}
@@ -740,7 +771,7 @@ export const AppearancePopover: React.FC = () => {
                     </button>
                     <button
                       onClick={() => setPreviewStartMode("start")}
-                      className={`px-2 py-0.5 text-[11px] font-medium rounded-md cursor-pointer liquid-glass-segment ${previewStartMode === "start"
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded-full cursor-pointer liquid-glass-segment ${previewStartMode === "start"
                           ? "liquid-glass-segment-active text-zinc-100"
                           : "text-zinc-400 hover:text-zinc-200"
                         }`}
@@ -819,11 +850,11 @@ export const AppearancePopover: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-zinc-300">Note Naming</span>
-                  <div className="flex items-center gap-1 p-0.5 rounded-lg liquid-glass-segment">
+                  <div className="flex items-center gap-1 p-0.5 rounded-full liquid-glass-segment">
                     <button
                       type="button"
                       onClick={() => setNoteNaming("letter")}
-                      className={`px-2 h-6 rounded-md text-[11px] font-medium transition-all cursor-pointer ${noteNaming === "letter"
+                      className={`px-2 h-6 rounded-full text-[11px] font-medium transition-all cursor-pointer ${noteNaming === "letter"
                           ? "bg-primary text-zinc-950 font-semibold shadow-sm"
                           : "text-zinc-400 hover:text-zinc-200"
                         }`}
@@ -833,7 +864,7 @@ export const AppearancePopover: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setNoteNaming("solfege")}
-                      className={`px-2 h-6 rounded-md text-[11px] font-medium transition-all cursor-pointer ${noteNaming === "solfege"
+                      className={`px-2 h-6 rounded-full text-[11px] font-medium transition-all cursor-pointer ${noteNaming === "solfege"
                           ? "bg-primary text-zinc-950 font-semibold shadow-sm"
                           : "text-zinc-400 hover:text-zinc-200"
                         }`}
@@ -870,13 +901,13 @@ export const AppearancePopover: React.FC = () => {
                     <span className="text-[11px] text-zinc-400">QWERTY Range</span>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <div className="flex items-center gap-1 p-0.5 rounded-lg liquid-glass-segment">
+                        <div className="flex items-center gap-1 p-0.5 rounded-full liquid-glass-segment">
                           <button
                             type="button"
                             onClick={() => shiftQwertyOctave(-1)}
                             disabled={qwertyBaseMidi <= QWERTY_MIN_BASE_MIDI}
                             aria-label="Shift QWERTY octave down"
-                            className="w-5 h-5 rounded-md flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
@@ -888,7 +919,7 @@ export const AppearancePopover: React.FC = () => {
                             onClick={() => shiftQwertyOctave(1)}
                             disabled={qwertyBaseMidi >= QWERTY_MAX_BASE_MIDI}
                             aria-label="Shift QWERTY octave up"
-                            className="w-5 h-5 rounded-md flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                           >
                             <Plus className="w-3 h-3" />
                           </button>

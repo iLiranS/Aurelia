@@ -149,12 +149,12 @@ export const TempoPopover: React.FC = () => {
           onValueChange={([val]) => handleTempoChange(val)}
         />
 
-        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-black/40 border border-white/[0.08]">
+        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
           {[0.5, 0.75, 1.0, 1.25].map((preset) => (
             <button
               key={preset}
               onClick={() => handleTempoChange(preset)}
-              className={`py-0.5 rounded-md text-[10px] font-medium font-mono tabular-nums transition-all cursor-pointer liquid-glass-segment ${
+              className={`py-0.5 rounded-full text-[10px] font-medium font-mono tabular-nums transition-all cursor-pointer liquid-glass-segment ${
                 Math.abs(tempoScale - preset) < 0.01
                   ? "liquid-glass-segment-active text-zinc-100"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -243,7 +243,7 @@ export const TempoPopover: React.FC = () => {
 
         <div className="space-y-1.5">
           <span className="text-xs font-semibold text-zinc-200 block">Count-In</span>
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-black/40 border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
             {([
               { value: 0, label: "Off" },
               { value: 1, label: "1 Bar" },
@@ -254,7 +254,7 @@ export const TempoPopover: React.FC = () => {
                 <button
                   key={opt.value}
                   onClick={() => setCountInBars(opt.value)}
-                  className={`h-6 rounded-md text-[10px] font-medium transition-all cursor-pointer liquid-glass-segment ${
+                  className={`h-6 rounded-full text-[10px] font-medium transition-all cursor-pointer liquid-glass-segment ${
                     active
                       ? "liquid-glass-segment-active text-zinc-100"
                       : "text-zinc-400 hover:text-zinc-200"

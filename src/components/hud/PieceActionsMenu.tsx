@@ -727,7 +727,7 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
 
           <div className="space-y-3">
             {/* Scope Segmented Bar */}
-            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
               <button
                 type="button"
                 disabled={bgLoading}
@@ -736,7 +736,7 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
                   setBgScope("global");
                   persistPieceBackground(null, false);
                 }}
-                className={`py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${
+                className={`py-1.5 text-[11px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
                   bgScope === "global"
                     ? "liquid-glass-segment-active text-zinc-100"
                     : "text-zinc-400 hover:text-zinc-200"
@@ -754,7 +754,7 @@ export const PieceActionsMenu: React.FC<PieceActionsMenuProps> = ({
                   setBgConfig(initial);
                   persistPieceBackground(JSON.stringify(initial), false);
                 }}
-                className={`py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${
+                className={`py-1.5 text-[11px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
                   bgScope === "custom"
                     ? "liquid-glass-segment-active text-zinc-100"
                     : "text-zinc-400 hover:text-zinc-200"

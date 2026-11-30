@@ -89,13 +89,13 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Mode Segmented Bar */}
-      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
+      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
         {MODE_OPTIONS.map((m) => (
           <button
             key={m.id}
             type="button"
             onClick={() => onChange({ ...value, mode: m.id })}
-            className={`py-1 text-[11px] font-medium rounded-lg cursor-pointer transition-all liquid-glass-segment ${
+            className={`py-1 text-[11px] font-medium rounded-full cursor-pointer transition-all liquid-glass-segment ${
               value.mode === m.id
                 ? "liquid-glass-segment-active text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"

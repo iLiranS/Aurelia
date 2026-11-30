@@ -135,13 +135,13 @@ export const HandControlsPopover: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/40 border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
             <button
               onClick={() => {
                 setLeftHandActive(true);
                 setRightHandActive(false);
               }}
-              className={`py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1 liquid-glass-segment ${leftHandActive && !rightHandActive
+              className={`py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1 liquid-glass-segment ${leftHandActive && !rightHandActive
                 ? "liquid-glass-segment-active text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"
                 }`}
@@ -158,7 +158,7 @@ export const HandControlsPopover: React.FC = () => {
                 setLeftHandActive(true);
                 setRightHandActive(true);
               }}
-              className={`py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer liquid-glass-segment ${leftHandActive && rightHandActive
+              className={`py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer liquid-glass-segment ${leftHandActive && rightHandActive
                 ? "liquid-glass-segment-active text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"
                 }`}
@@ -171,7 +171,7 @@ export const HandControlsPopover: React.FC = () => {
                 setLeftHandActive(false);
                 setRightHandActive(true);
               }}
-              className={`py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1 liquid-glass-segment ${!leftHandActive && rightHandActive
+              className={`py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1 liquid-glass-segment ${!leftHandActive && rightHandActive
                 ? "liquid-glass-segment-active text-zinc-100"
                 : "text-zinc-400 hover:text-zinc-200"
                 }`}
@@ -318,7 +318,7 @@ export const HandControlsPopover: React.FC = () => {
                         </div>
 
                         {/* Segmented Hand Pill (R / L / Split / Off) */}
-                        <div className="flex items-center p-0.5 rounded-lg bg-black/40 border border-white/[0.08] shrink-0">
+                        <div className="flex items-center p-0.5 rounded-full bg-black/40 border border-white/[0.08] shrink-0">
                           {(["right", "left", "both", "none"] as HandRole[]).map((role) => {
                             const isSelected = currentRole === role;
                             const label =
@@ -334,7 +334,7 @@ export const HandControlsPopover: React.FC = () => {
                               <button
                                 key={role}
                                 onClick={() => handleTrackRoleChange(track.trackIndex, role)}
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition-all cursor-pointer liquid-glass-segment ${isSelected
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-all cursor-pointer liquid-glass-segment ${isSelected
                                   ? "liquid-glass-segment-active text-zinc-100"
                                   : "text-zinc-400 hover:text-zinc-200"
                                   }`}

@@ -12,8 +12,9 @@ import {
   type StageBackdropConfig,
   normalizeBackdropConfig,
 } from "@/types/backdrop";
+import type { NoteStyleId } from "@/components/stage/noteShader";
 
-export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem };
+export { THEME_PRESETS, type ThemePreset, type NoteNamingSystem, type NoteStyleId };
 
 export type VfxLayer = "stars" | "sparks";
 
@@ -30,6 +31,7 @@ export interface AppearanceSettingsJson {
   vfx?: Partial<VfxToggles>;
   vfxPreset?: string;
   noteGlowEnabled?: boolean;
+  noteStyle?: NoteStyleId;
   bloomEnabled?: boolean;
   lookaheadSec: number;
   showKeyLabels: boolean;
@@ -56,6 +58,7 @@ interface ThemeState {
   particlesEnabled: boolean;
   vfx: VfxToggles;
   noteGlowEnabled: boolean;
+  noteStyle: NoteStyleId;
   lookaheadSec: number;
   showKeyLabels: boolean;
   showNoteLabels: boolean;
@@ -79,6 +82,7 @@ interface ThemeState {
   setParticlesEnabled: (enabled: boolean) => void;
   toggleVfxLayer: (layer: VfxLayer) => void;
   setNoteGlowEnabled: (enabled: boolean) => void;
+  setNoteStyle: (style: NoteStyleId) => void;
   setLookaheadSec: (seconds: number) => void;
   setShowKeyLabels: (show: boolean) => void;
   setShowNoteLabels: (show: boolean) => void;
@@ -112,6 +116,7 @@ function persistAppearanceDebounced(state: ThemeState) {
         particlesEnabled: state.particlesEnabled,
         vfx: state.vfx,
         noteGlowEnabled: state.noteGlowEnabled,
+        noteStyle: state.noteStyle,
         lookaheadSec: state.lookaheadSec,
         showKeyLabels: state.showKeyLabels,
         showNoteLabels: state.showNoteLabels,
@@ -143,6 +148,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   particlesEnabled: true,
   vfx: { stars: true, sparks: true },
   noteGlowEnabled: true,
+  noteStyle: "classic",
   lookaheadSec: 3.0,
   showKeyLabels: true,
   showNoteLabels: false,
@@ -207,6 +213,11 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
   setNoteGlowEnabled: (noteGlowEnabled) => {
     set({ noteGlowEnabled });
+    persistAppearanceDebounced(get());
+  },
+
+  setNoteStyle: (noteStyle) => {
+    set({ noteStyle });
     persistAppearanceDebounced(get());
   },
 
@@ -356,6 +367,13 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           vfx: nextVfx,
           noteGlowEnabled:
             parsed.noteGlowEnabled ?? parsed.bloomEnabled ?? state.noteGlowEnabled,
+          noteStyle:
+            parsed.noteStyle === "classic" ||
+            parsed.noteStyle === "ribbon" ||
+            parsed.noteStyle === "glass" ||
+            parsed.noteStyle === "comet"
+              ? parsed.noteStyle
+              : state.noteStyle,
           lookaheadSec: parsed.lookaheadSec ?? state.lookaheadSec,
           showKeyLabels: parsed.showKeyLabels ?? state.showKeyLabels,
           showNoteLabels: parsed.showNoteLabels ?? state.showNoteLabels,

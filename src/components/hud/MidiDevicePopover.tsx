@@ -202,7 +202,7 @@ export const MidiDevicePopover: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-1 p-1 rounded-xl liquid-glass-segment">
+          <div className="grid grid-cols-5 gap-1 p-1 rounded-full liquid-glass-segment">
             {SIZE_PILLS.map((pill) => {
               const isActive = pill.match.includes(rangePreset);
               return (
@@ -211,7 +211,7 @@ export const MidiDevicePopover: React.FC = () => {
                   onClick={() => {
                     if (!isActive) setRangePreset(pill.preset);
                   }}
-                  className={`h-6 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
+                  className={`h-6 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
                     isActive
                       ? "bg-primary text-zinc-950 font-semibold shadow-sm"
                       : "text-zinc-400 hover:text-zinc-200"
@@ -226,10 +226,10 @@ export const MidiDevicePopover: React.FC = () => {
           {(rangePreset === "32-f" || rangePreset === "32-c") && (
             <div className="flex items-center justify-between pt-0.5">
               <span className="text-xs text-zinc-400">Start Key</span>
-              <div className="flex items-center gap-1 p-0.5 rounded-lg liquid-glass-segment">
+              <div className="flex items-center gap-1 p-0.5 rounded-full liquid-glass-segment">
                 <button
                   onClick={() => setRangePreset("32-f")}
-                  className={`px-2 h-5 rounded-md text-[11px] font-mono transition-all cursor-pointer ${
+                  className={`px-2 h-5 rounded-full text-[11px] font-mono transition-all cursor-pointer ${
                     rangePreset === "32-f"
                       ? "bg-white/15 text-zinc-100 font-semibold"
                       : "text-zinc-400 hover:text-zinc-200"
@@ -239,7 +239,7 @@ export const MidiDevicePopover: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setRangePreset("32-c")}
-                  className={`px-2 h-5 rounded-md text-[11px] font-mono transition-all cursor-pointer ${
+                  className={`px-2 h-5 rounded-full text-[11px] font-mono transition-all cursor-pointer ${
                     rangePreset === "32-c"
                       ? "bg-white/15 text-zinc-100 font-semibold"
                       : "text-zinc-400 hover:text-zinc-200"

@@ -10,7 +10,7 @@ import { activeNotes } from "@/engine/activeNotes";
 import { freeplayNotes } from "@/engine/freeplayNotes";
 import { getKeyByMidi, resolveNoteHand } from "@/engine/pianoLayout";
 import { getCachedMelodyMask } from "@/engine/melodyFilter";
-import { createNoteShaderMaterial } from "./noteShader";
+import { NOTE_STYLE_INDEX, createNoteShaderMaterial } from "./noteShader";
 import type { MidiNote } from "@/types/midi";
 
 const MAX_VISIBLE_NOTES = 2048;
@@ -86,11 +86,12 @@ export const FallingNotes: React.FC = () => {
     const pxPerWorldY = Math.max(1, size.height) / 100;
     material.uniforms.uPxPerWorld.value.set(pxPerWorldX, pxPerWorldY);
 
-    const { rightHandColor, leftHandColor, lookaheadSec, noteGlowEnabled } =
+    const { rightHandColor, leftHandColor, lookaheadSec, noteGlowEnabled, noteStyle } =
       useThemeStore.getState();
 
     const haloPadPx = noteGlowEnabled ? 13.0 : 0.0;
     material.uniforms.uHaloPadPx.value = haloPadPx;
+    material.uniforms.uNoteStyle.value = NOTE_STYLE_INDEX[noteStyle] ?? 0;
     const padWorldX = haloPadPx / pxPerWorldX;
     const padWorldY = haloPadPx / pxPerWorldY;
 

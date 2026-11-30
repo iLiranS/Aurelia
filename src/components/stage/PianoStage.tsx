@@ -325,6 +325,10 @@ const TopFadeOverlay: React.FC = () => {
   );
 };
 
+const KEY_ENERGY_TEX_WIDTH = 416; // 8 texels per white key for sub-key alignment
+const KEY_ENERGY_HALF_WIDTH_WHITE = 0.78;
+const KEY_ENERGY_HALF_WIDTH_BLACK = 0.65;
+
 /**
  * Active stage atmosphere: only mounted when backdrop != minimal or stage glow is enabled
  */
@@ -346,9 +350,9 @@ const StageAtmosphereActive: React.FC = () => {
   const rightThreeColor = useMemo(() => new THREE.Color(rightHandColor), []);
 
   const { energyFloat, energyBytes, keyEnergyTex } = useMemo(() => {
-    const eFloat = new Float32Array(104 * 4);
-    const eBytes = new Uint8Array(104 * 4);
-    const tex = new THREE.DataTexture(eBytes, 104, 1, THREE.RGBAFormat);
+    const eFloat = new Float32Array(KEY_ENERGY_TEX_WIDTH * 4);
+    const eBytes = new Uint8Array(KEY_ENERGY_TEX_WIDTH * 4);
+    const tex = new THREE.DataTexture(eBytes, KEY_ENERGY_TEX_WIDTH, 1, THREE.RGBAFormat);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -617,7 +621,7 @@ const StageAtmosphereActive: React.FC = () => {
     if (!stageGlowEnabled && !imageActive) return;
 
     const decay = Math.exp(-Math.min(0.1, delta) * 7.5);
-    for (let i = 0; i < 104; i++) {
+    for (let i = 0; i < KEY_ENERGY_TEX_WIDTH; i++) {
       energyFloat[i * 4 + 3] *= decay;
     }
 
@@ -628,13 +632,27 @@ const StageAtmosphereActive: React.FC = () => {
 
         const vel = activeNotes.getVelocity(k);
         const col = hand === 2 ? leftThreeColor : rightThreeColor;
-        const centerBucket = Math.round((PIANO_KEYS[k].centerX / 52) * 103);
+        const key = PIANO_KEYS[k];
+        const centerX = key.centerX;
+        const halfWidth = key.isBlack
+          ? KEY_ENERGY_HALF_WIDTH_BLACK
+          : KEY_ENERGY_HALF_WIDTH_WHITE;
         const peakEnergy = 0.45 + 0.55 * vel;
 
-        for (let offset = -1; offset <= 1; offset++) {
-          const b = centerBucket + offset;
-          if (b < 0 || b >= 104) continue;
-          const weight = offset === 0 ? 1.0 : 0.45;
+        const minBucket = Math.max(
+          0,
+          Math.floor(((centerX - halfWidth) / 52) * KEY_ENERGY_TEX_WIDTH - 0.5)
+        );
+        const maxBucket = Math.min(
+          KEY_ENERGY_TEX_WIDTH - 1,
+          Math.ceil(((centerX + halfWidth) / 52) * KEY_ENERGY_TEX_WIDTH - 0.5)
+        );
+
+        for (let b = minBucket; b <= maxBucket; b++) {
+          const texelX = ((b + 0.5) / KEY_ENERGY_TEX_WIDTH) * 52;
+          const t = Math.abs(texelX - centerX) / halfWidth;
+          if (t >= 1) continue;
+          const weight = 1 - t * t * (3 - 2 * t);
           const energy = weight * peakEnergy;
           const idx = b * 4;
           if (energy > energyFloat[idx + 3]) {
@@ -647,7 +665,7 @@ const StageAtmosphereActive: React.FC = () => {
       }
     }
 
-    for (let i = 0; i < 104 * 4; i++) {
+    for (let i = 0; i < KEY_ENERGY_TEX_WIDTH * 4; i++) {
       energyBytes[i] = Math.min(255, Math.max(0, Math.round(energyFloat[i] * 255)));
     }
     keyEnergyTex.needsUpdate = true;
