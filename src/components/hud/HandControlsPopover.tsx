@@ -1,5 +1,5 @@
 import React from "react";
-import { Split, Music2, Volume2, VolumeX, GraduationCap, Sparkles } from "lucide-react";
+import { Split, Music2, Volume2, VolumeX, Sparkles } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Switch } from "@/components/ui/switch";
@@ -22,9 +22,6 @@ export const HandControlsPopover: React.FC = () => {
 
   const muteInactiveHandAudio = usePlaybackStore((s) => s.muteInactiveHandAudio);
   const setMuteInactiveHandAudio = usePlaybackStore((s) => s.setMuteInactiveHandAudio);
-
-  const studyMode = usePlaybackStore((s) => s.studyMode);
-  const setStudyMode = usePlaybackStore((s) => s.setStudyMode);
 
   const melodyOnly = usePlaybackStore((s) => s.melodyOnly);
   const setMelodyOnly = usePlaybackStore((s) => s.setMelodyOnly);
@@ -74,14 +71,18 @@ export const HandControlsPopover: React.FC = () => {
     </div>
   );
 
+  const isHandFiltered = !leftHandActive || !rightHandActive || effectiveMelodyOnly;
+
   return (
     <Popover>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
-              className={`h-6 px-2 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                studyMode || effectiveMelodyOnly ? "liquid-glass-accent text-zinc-100" : "liquid-glass-dock-btn"
+              className={`h-7 px-2 rounded-full flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 ${
+                isHandFiltered
+                  ? "liquid-glass-accent text-zinc-100"
+                  : "liquid-glass-dock-btn text-zinc-300 hover:text-white"
               }`}
               aria-label="Practice Hands Settings"
             >
@@ -108,14 +109,11 @@ export const HandControlsPopover: React.FC = () => {
               {effectiveMelodyOnly && (
                 <Sparkles className="w-3 h-3 text-primary shrink-0" />
               )}
-              {studyMode && (
-                <GraduationCap className="w-3 h-3 text-primary shrink-0" />
-              )}
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          <span>Practice Hands & Track Settings</span>
+          <span>Practice Hands, Split & Track Settings</span>
         </TooltipContent>
       </Tooltip>
 
@@ -185,29 +183,7 @@ export const HandControlsPopover: React.FC = () => {
           </div>
         </div>
 
-        {/* Study Mode (Wait for Input) Toggle */}
-        <div className="p-2 rounded-lg bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-200">
-              <GraduationCap
-                className={`w-3.5 h-3.5 ${studyMode ? "text-primary" : "text-zinc-400"}`}
-              />
-              <span>Study Mode</span>
-            </div>
-            <p className="text-[10px] text-zinc-400 leading-tight">
-              {!leftHandActive && !rightHandActive
-                ? "No practiced hand selected"
-                : effectiveMelodyOnly
-                  ? "Waits for right hand top note only"
-                  : leftHandActive && rightHandActive
-                    ? "Waits for both hands"
-                    : rightHandActive
-                      ? "Waits for right hand only"
-                      : "Waits for left hand only"}
-            </p>
-          </div>
-          <Switch checked={studyMode} onCheckedChange={setStudyMode} />
-        </div>
+
 
         {/* Melody Only (Top Note) Toggle — Right Hand Only */}
         {isRightHandOnly && (

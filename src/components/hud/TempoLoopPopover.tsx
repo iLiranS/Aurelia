@@ -1,14 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Gauge, Minus, Plus, Repeat, RotateCcw, Volume2, X } from "lucide-react";
+import React from "react";
+import { Gauge, Minus, Plus, Repeat, RotateCcw, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
 import { usePlaybackStore } from "@/stores/usePlaybackStore";
 import { useShortcutStore } from "@/stores/useShortcutStore";
 import { playbackClock } from "@/engine/playbackClock";
-import { metronomeEngine } from "@/engine/metronome";
 
 function formatSec(sec: number | null): string {
   if (sec === null) return "--:--";
@@ -28,48 +26,9 @@ export const TempoPopover: React.FC = () => {
   const setCountInBars = usePlaybackStore((s) => s.setCountInBars);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
 
-  const [metronomeEnabled, setMetronomeEnabled] = useState(false);
-  const [clickVolume, setClickVolume] = useState(() => metronomeEngine.getConfig().volume);
-  const [beatPulse, setBeatPulse] = useState(false);
-  const pulseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const effectiveBpm = Math.max(40, Math.min(200, Math.round(initialBpm * tempoScale)));
-
-  // Sync metronome engine to effective piece BPM while playing
-  useEffect(() => {
-    metronomeEngine.setConfig({ bpm: effectiveBpm });
-  }, [effectiveBpm]);
-
-  useEffect(() => {
-    if (metronomeEnabled && isPlaying) {
-      metronomeEngine.setConfig({ bpm: effectiveBpm, volume: clickVolume });
-      metronomeEngine.start();
-    } else {
-      metronomeEngine.stop();
-    }
-  }, [metronomeEnabled, isPlaying, effectiveBpm, clickVolume]);
-
-  useEffect(() => {
-    const unsubBeat = metronomeEngine.onBeat(() => {
-      setBeatPulse(true);
-      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
-      pulseTimeoutRef.current = setTimeout(() => setBeatPulse(false), 110);
-    });
-    return () => {
-      unsubBeat();
-      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
-      metronomeEngine.stop();
-    };
-  }, []);
-
   const handleTempoChange = (val: number) => {
     setTempoScale(val);
     playbackClock.syncFromRust(playbackClock.getTime(), isPlaying, val);
-  };
-
-  const handleClickVolumeChange = (val: number) => {
-    setClickVolume(val);
-    metronomeEngine.setConfig({ volume: val });
   };
 
   const transposeLabel =
@@ -77,32 +36,20 @@ export const TempoPopover: React.FC = () => {
       ? `+${transposeSemitones} st`
       : `${transposeSemitones} st`;
 
-
-
   return (
     <Popover>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
-              className={`relative h-6 px-2 text-[10px] font-medium tabular-nums rounded-full flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
-                metronomeEnabled
+              className={`relative h-7 px-2 text-[11px] font-medium tabular-nums rounded-full flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+                transposeSemitones !== 0 || Math.abs(tempoScale - 1) > 0.005
                   ? "liquid-glass-accent text-zinc-100"
-                  : "liquid-glass-dock-btn text-zinc-300 hover:text-zinc-100"
+                  : "liquid-glass-dock-btn text-zinc-300 hover:text-white"
               }`}
-              aria-label="Adjust Tempo, Metronome, and Transpose"
+              aria-label="Adjust Tempo, Transpose, and Count-In"
             >
-              {metronomeEnabled ? (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full transition-transform duration-75 shrink-0 ${
-                    beatPulse
-                      ? "bg-primary scale-150 shadow-[0_0_6px_var(--theme-color)]"
-                      : "bg-primary/60"
-                  }`}
-                />
-              ) : (
-                <Gauge className="w-3 h-3 text-zinc-400 shrink-0" />
-              )}
+              <Gauge className="w-3 h-3 text-zinc-400 shrink-0" />
               <span className="font-mono tabular-nums shrink-0">
                 {Math.round(tempoScale * 100)}%
               </span>
@@ -117,7 +64,6 @@ export const TempoPopover: React.FC = () => {
         <TooltipContent side="bottom">
           <span>
             Tempo ({Math.round(initialBpm * tempoScale)} BPM)
-            {metronomeEnabled ? " · Metronome On" : ""}
             {transposeSemitones !== 0 ? ` · ${transposeLabel}` : ""}
           </span>
         </TooltipContent>
@@ -163,41 +109,6 @@ export const TempoPopover: React.FC = () => {
               {preset}x
             </button>
           ))}
-        </div>
-
-
-        <Separator className="bg-white/[0.08]" />
-
-        {/* Beat-Synced Metronome Toggle */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-200">Metronome</span>
-            <Switch
-              checked={metronomeEnabled}
-              onCheckedChange={setMetronomeEnabled}
-            />
-          </div>
-
-          {metronomeEnabled && (
-            <div className="space-y-1 animate-in fade-in-50 duration-150">
-              <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                <span className="flex items-center gap-1">
-                  <Volume2 className="w-3 h-3" />
-                  Click Volume
-                </span>
-                <span className="font-mono tabular-nums">
-                  {Math.round(clickVolume * 100)}%
-                </span>
-              </div>
-              <Slider
-                min={0}
-                max={1}
-                step={0.01}
-                value={[clickVolume]}
-                onValueChange={([val]) => handleClickVolumeChange(val)}
-              />
-            </div>
-          )}
         </div>
 
         <Separator className="bg-white/[0.08]" />
@@ -331,16 +242,16 @@ export const LoopButton: React.FC = () => {
           <button
             onClick={handleClick}
             onContextMenu={handleContextMenu}
-            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors duration-150 cursor-pointer ${
               isSettingB
                 ? "liquid-glass-accent text-primary animate-pulse"
                 : hasLoop && loopEnabled
                   ? "liquid-glass-accent text-primary"
-                  : "liquid-glass-dock-btn text-zinc-400 hover:text-zinc-100"
+                  : "liquid-glass-dock-btn text-zinc-400 hover:text-white"
             }`}
             aria-label="A-B Loop Practice"
           >
-            <Repeat className="w-3 h-3" />
+            <Repeat className="w-3.5 h-3.5" />
           </button>
 
           {(isSettingB || hasLoop) && (

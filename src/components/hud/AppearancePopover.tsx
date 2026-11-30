@@ -337,7 +337,7 @@ export const AppearancePopover: React.FC = () => {
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <button
-                className="w-7 h-7 rounded-lg liquid-glass-btn flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer shadow-sm"
+                className="w-7 h-7 rounded-lg liquid-glass-btn flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors duration-150 cursor-pointer shadow-sm"
                 aria-label="Studio Settings"
               >
                 <Palette className="w-3.5 h-3.5" />

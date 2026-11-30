@@ -102,7 +102,7 @@ export const MidiDevicePopover: React.FC = () => {
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
-              className="w-7 h-7 rounded-lg liquid-glass-btn relative flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer shadow-sm"
+              className="w-7 h-7 rounded-lg liquid-glass-btn relative flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors duration-150 cursor-pointer shadow-sm"
               aria-label="MIDI Keyboard Settings"
             >
               <Cable className="w-3.5 h-3.5" />

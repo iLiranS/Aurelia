@@ -59,7 +59,7 @@ export const App: React.FC = () => {
   const focusEnterPosRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if (viewMode !== "song" && performanceMode) {
+    if (viewMode === "home" && performanceMode) {
       setPerformanceMode(false);
     }
   }, [viewMode, performanceMode, setPerformanceMode]);
@@ -88,7 +88,7 @@ export const App: React.FC = () => {
   }, [performanceMode, setPerformanceMode]);
 
   const handleStageClick = (e: React.MouseEvent<HTMLElement>) => {
-    if (viewMode !== "song" || performanceMode) return;
+    if ((viewMode !== "song" && viewMode !== "freeplay") || performanceMode) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, [role="button"], [role="region"], [role="dialog"]')) {
       return;

@@ -468,7 +468,9 @@ export function useGlobalShortcuts(): void {
         }
 
         case "view.focus": {
-          theme.togglePerformanceMode();
+          if (viewMode !== "home") {
+            theme.togglePerformanceMode();
+          }
           break;
         }
 

@@ -1,6 +1,5 @@
 import React from "react";
 import { ArrowLeft } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AppActionButtons } from "@/components/hud/AppActionButtons";
 import { FreeplayToolbar } from "@/components/hud/FreeplayToolbar";
@@ -52,13 +51,13 @@ export const TopBar: React.FC = () => {
     <header
       className={`fixed ${isMac ? "top-8" : "top-2.5"} left-0 right-0 h-10 z-20 flex items-center justify-between px-4 pointer-events-none select-none`}
     >
-      {/* Left section: Return to Library + Active Piece Title / Free Play Indicator */}
+      {/* Left section: Return to Library + Active Piece Actions / Free Play Indicator */}
       <div className="flex items-center gap-2 pointer-events-auto min-w-0">
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               onClick={handleReturnToLibrary}
-              className="h-7 px-2.5 rounded-full liquid-glass-btn text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer text-xs shrink-0"
+              className="h-7 px-2.5 rounded-full liquid-glass-btn text-zinc-300 hover:text-white flex items-center gap-1.5 transition-colors duration-150 cursor-pointer text-xs shrink-0"
               aria-label="Return to Library"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-zinc-400" />
@@ -70,14 +69,6 @@ export const TopBar: React.FC = () => {
           </TooltipContent>
         </Tooltip>
 
-        {viewMode === "freeplay" && (
-          <Badge
-            variant="outline"
-            className="text-[10px] py-0.5 px-2.5 rounded-full text-zinc-400 bg-white/[0.04] border-white/[0.08]"
-          >
-            Free Play
-          </Badge>
-        )}
 
         {viewMode === "song" && activeSong && (
           <PieceActionsMenu
@@ -86,7 +77,7 @@ export const TopBar: React.FC = () => {
             contentHash={activeSong.contentHash}
             isActiveSong
             align="start"
-            triggerClassName="h-7 w-7 rounded-full liquid-glass-btn text-zinc-300 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-95"
+            triggerClassName="h-7 w-7 rounded-full liquid-glass-btn text-zinc-300 hover:text-white flex items-center justify-center transition-colors duration-150 cursor-pointer"
           />
         )}
       </div>

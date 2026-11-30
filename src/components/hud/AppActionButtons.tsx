@@ -29,7 +29,7 @@ export const AppActionButtons: React.FC<AppActionButtonsProps> = ({ mode }) => {
           <TooltipTrigger asChild>
             <button
               onClick={() => setViewMode("freeplay")}
-              className="h-7 px-2.5 rounded-lg liquid-glass-btn flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white transition-all cursor-pointer shadow-sm active:scale-95"
+              className="h-7 px-2.5 rounded-lg liquid-glass-btn flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white transition-colors duration-150 cursor-pointer shadow-sm"
               aria-label="Full-Screen Free-Play"
             >
               <Maximize2 className="w-3.5 h-3.5 text-primary" />
@@ -48,7 +48,7 @@ export const AppActionButtons: React.FC<AppActionButtonsProps> = ({ mode }) => {
           <TooltipTrigger asChild>
             <button
               onClick={() => setShortcutDialogOpen(true)}
-              className="w-7 h-7 rounded-lg liquid-glass-btn flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer shadow-sm"
+              className="w-7 h-7 rounded-lg liquid-glass-btn flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors duration-150 cursor-pointer shadow-sm"
               aria-label="Keyboard Shortcuts"
             >
               <Keyboard className="w-3.5 h-3.5" />

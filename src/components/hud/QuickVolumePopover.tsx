@@ -135,7 +135,9 @@ export const VolumeControls: React.FC<VolumeControlsProps> = ({
   );
 };
 
-export const QuickVolumePopover: React.FC = () => {
+export const QuickVolumePopover: React.FC<{ buttonClassName?: string }> = ({
+  buttonClassName,
+}) => {
   const songVolume = usePlaybackStore((s) => s.songVolume);
   const liveVolume = usePlaybackStore((s) => s.liveVolume);
   const viewMode = useViewStore((s) => s.viewMode);
@@ -157,7 +159,10 @@ export const QuickVolumePopover: React.FC = () => {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="w-6 h-6 rounded-full liquid-glass-dock-btn text-zinc-400 hover:text-zinc-100 flex items-center justify-center cursor-pointer shrink-0"
+              className={
+                buttonClassName ??
+                "w-6 h-6 rounded-full liquid-glass-dock-btn text-zinc-400 hover:text-zinc-100 flex items-center justify-center cursor-pointer shrink-0"
+              }
               aria-label="Volume Control"
             >
               <VolumeIcon className="w-3.5 h-3.5" />

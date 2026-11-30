@@ -1,12 +1,12 @@
 [
   {
-    "version": "0.1.4",
+    "version": "0.1.5",
     "date": "2026-11-30",
-    "summary": "Major memory & rendering optimizations, GPU-accelerated note labels, and sharper keyboard readability.",
+    "summary": "Refined top bar & transport dock UI, customizable falling-note styles, and smoother stage rendering.",
     "highlights": [
-      "⚡ ~35–40% lower RAM usage across both minimal and full-effects playback (measured on macOS: ~475 MB → ~309 MB with all effects enabled; ~456 MB → ~283 MB in minimal mode).",
-      "✨ GPU-accelerated falling-note labels: replaced the full-screen 2D canvas overlay with a lightweight WebGL texture-atlas InstancedMesh, cutting practice-tool memory overhead from ~60 MB to ~4 MB with larger, sharper note names.",
-      "🎹 Improved keyboard readability with larger, higher-contrast white key labels and QWERTY keycap hints."
+      "🎨 New falling-note style options in Appearance settings, plus a unified rounded-pill design across the top bar and HUD popovers.",
+      "🎹 Redesigned transport dock and timeline scrubber with direct Metronome and Study Mode toggles right at your fingertips.",
+      "⚡ Smoother piano stage rendering performance and cleaner measure-line visuals."
     ]
   }
 ]
