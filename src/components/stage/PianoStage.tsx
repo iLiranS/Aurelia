@@ -18,9 +18,9 @@ import { PianoPointerOverlay } from "./PianoPointerOverlay";
 import { NoteLabelsOverlay } from "./NoteLabelsOverlay";
 import {
   BACKDROP_PRESET_INDEX,
-  IMAGE_FILTER_INDEX,
   createDualContrastGuideMaterial,
   createImageBackdropMaterial,
+  createKeyRaysMaterial,
   createProceduralBackdropMaterial,
 } from "./backdropShader";
 import { useThemeStore } from "@/stores/useThemeStore";
@@ -330,6 +330,7 @@ const KEY_ENERGY_HALF_WIDTH_BLACK = 0.65;
  */
 const StageAtmosphereActive: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
+  const raysEnabled = useThemeStore((s) => s.vfx.rays);
   const backdrop = useThemeStore((s) => s.backdrop);
   const globalBackdrop = useThemeStore((s) => s.globalGraphics.backdrop);
   const hasPieceOverride = useThemeStore(
@@ -360,8 +361,9 @@ const StageAtmosphereActive: React.FC = () => {
   }, []);
 
   const proceduralMaterial = useMemo(() => createProceduralBackdropMaterial(), []);
-  const imageMaterial = useMemo(
-    () => createImageBackdropMaterial(keyEnergyTex),
+  const imageMaterial = useMemo(() => createImageBackdropMaterial(), []);
+  const raysMaterial = useMemo(
+    () => createKeyRaysMaterial(keyEnergyTex),
     [keyEnergyTex]
   );
 
@@ -509,23 +511,28 @@ const StageAtmosphereActive: React.FC = () => {
 
   const backdropActiveRef = useRef(true);
   backdropActiveRef.current = effectiveConfig.mode !== "minimal";
-  const imageActiveRef = useRef(false);
-  imageActiveRef.current = showImageMesh;
 
   useEffect(() => {
     proceduralMaterial.uniforms.uPreset.value =
       BACKDROP_PRESET_INDEX[effectiveConfig.presetId];
     proceduralMaterial.uniforms.uStageAspect.value = stageAspect;
 
-    imageMaterial.uniforms.uFilter.value =
-      IMAGE_FILTER_INDEX[effectiveConfig.filter];
-    imageMaterial.uniforms.uFilterStrength.value = effectiveConfig.filterStrength;
+    imageMaterial.uniforms.uFrosted.value = effectiveConfig.filters.frosted;
+    imageMaterial.uniforms.uInk.value = effectiveConfig.filters.ink;
+    imageMaterial.uniforms.uDuotone.value = effectiveConfig.filters.duotone;
+    imageMaterial.uniforms.uHalftone.value = effectiveConfig.filters.halftone;
+    imageMaterial.uniforms.uPrism.value = effectiveConfig.filters.prism;
+    imageMaterial.uniforms.uCrt.value = effectiveConfig.filters.crt;
     imageMaterial.uniforms.uDim.value = effectiveConfig.dim;
     imageMaterial.uniforms.uStageAspect.value = stageAspect;
   }, [
     effectiveConfig.presetId,
-    effectiveConfig.filter,
-    effectiveConfig.filterStrength,
+    effectiveConfig.filters.frosted,
+    effectiveConfig.filters.ink,
+    effectiveConfig.filters.duotone,
+    effectiveConfig.filters.halftone,
+    effectiveConfig.filters.prism,
+    effectiveConfig.filters.crt,
     effectiveConfig.dim,
     stageAspect,
     proceduralMaterial,
@@ -564,20 +571,21 @@ const StageAtmosphereActive: React.FC = () => {
       }
       proceduralMaterial.dispose();
       imageMaterial.dispose();
+      raysMaterial.dispose();
       mistMaterial.dispose();
       keyEnergyTex.dispose();
     };
   }, [
     proceduralMaterial,
     imageMaterial,
+    raysMaterial,
     mistMaterial,
     keyEnergyTex,
   ]);
 
   useFrame((state, delta) => {
     const backdropActive = backdropActiveRef.current;
-    const imageActive = imageActiveRef.current;
-    if (!stageGlowEnabled && !backdropActive) return;
+    if (!stageGlowEnabled && !raysEnabled && !backdropActive) return;
 
     const reactiveEnabled = useThemeStore.getState().reactiveBackdropEnabled;
     const sig = reactiveEnergy.update(delta, reactiveEnabled);
@@ -610,14 +618,14 @@ const StageAtmosphereActive: React.FC = () => {
       mistMaterial.uniforms.uCenterX.value = sig.centerX;
     }
 
-    if (!stageGlowEnabled && !imageActive) return;
+    if (!stageGlowEnabled && !raysEnabled) return;
 
     const decay = Math.exp(-Math.min(0.1, delta) * 7.5);
     for (let i = 0; i < KEY_ENERGY_TEX_WIDTH; i++) {
       energyFloat[i * 4 + 3] *= decay;
     }
 
-    if (stageGlowEnabled || reactiveEnabled) {
+    if (stageGlowEnabled || raysEnabled) {
       for (let k = 0; k < 88; k++) {
         const hand = activeNotes.getHand(k);
         if (hand === 0) continue;
@@ -677,6 +685,13 @@ const StageAtmosphereActive: React.FC = () => {
         </mesh>
       )}
 
+      {/* Subtle additive rising key rays across lower waterfall (z = 0.07) */}
+      {raysEnabled && (
+        <mesh position={[26, 39.0, 0.07]} material={raysMaterial}>
+          <planeGeometry args={[52, 42.0]} />
+        </mesh>
+      )}
+
       {/* Full-width drifting theme smoke mist above piano (z = 0.08) */}
       {stageGlowEnabled && (
         <mesh position={[26, 24.0, 0.08]} material={mistMaterial}>
@@ -693,10 +708,12 @@ const StageAtmosphereActive: React.FC = () => {
  */
 const StageAtmosphere: React.FC = () => {
   const stageGlowEnabled = useThemeStore((s) => s.stageGlowEnabled);
+  const raysEnabled = useThemeStore((s) => s.vfx.rays);
   const backdrop = useThemeStore((s) => s.backdrop);
   const viewMode = useViewStore((s) => s.viewMode);
 
-  const needsAtmosphere = stageGlowEnabled || backdrop.mode !== "minimal";
+  const needsAtmosphere =
+    stageGlowEnabled || raysEnabled || backdrop.mode !== "minimal";
 
   return (
     <group>

@@ -5,11 +5,12 @@ import {
   type StageBackdropConfig,
 } from "@/types/backdrop";
 
-export type VfxLayer = "stars" | "sparks";
+export type VfxLayer = "stars" | "sparks" | "rays";
 
 export interface VfxToggles {
   stars: boolean;
   sparks: boolean;
+  rays: boolean;
 }
 
 export interface GraphicsConfig {
@@ -32,7 +33,7 @@ export const DEFAULT_GRAPHICS_CONFIG: GraphicsConfig = {
   leftHandColor: "#a78bfa",
   noteStyle: "classic",
   noteGlowEnabled: true,
-  vfx: { stars: true, sparks: true },
+  vfx: { stars: true, sparks: true, rays: false },
   stageGlowEnabled: true,
   reactiveBackdropEnabled: true,
   backdrop: { ...DEFAULT_STAGE_BACKDROP },
@@ -59,7 +60,10 @@ export function normalizeGraphicsConfig(
     return {
       ...fallback,
       vfx: { ...fallback.vfx },
-      backdrop: { ...fallback.backdrop },
+      backdrop: {
+        ...fallback.backdrop,
+        filters: { ...fallback.backdrop.filters },
+      },
     };
   }
 
@@ -94,6 +98,8 @@ export function normalizeGraphicsConfig(
         typeof rawVfx?.sparks === "boolean"
           ? rawVfx.sparks
           : fallback.vfx.sparks,
+      rays:
+        typeof rawVfx?.rays === "boolean" ? rawVfx.rays : fallback.vfx.rays,
     },
     stageGlowEnabled:
       typeof raw.stageGlowEnabled === "boolean"

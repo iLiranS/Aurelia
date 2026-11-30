@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { FolderOpen, ImageOff, ImagePlus, RefreshCw, Trash2 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
+import { ScrubPill } from "@/components/ui/scrub-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { openBackgroundsFolder } from "@/services/tauriApi";
 import { useBackgroundStore } from "@/stores/useBackgroundStore";
@@ -8,13 +9,16 @@ import { useThemeStore } from "@/stores/useThemeStore";
 import type {
   BackdropMode,
   BackdropPresetId,
-  ImageFilterId,
+  StackableFilterId,
   StageBackdropConfig,
 } from "@/types/backdrop";
 
 interface BackgroundPickerProps {
   value: StageBackdropConfig;
-  onChange: (next: StageBackdropConfig) => void;
+  onChange: (
+    next: StageBackdropConfig,
+    meta?: { debounce?: boolean }
+  ) => void;
 }
 
 const MODE_OPTIONS: ReadonlyArray<{ id: BackdropMode; label: string }> = [
@@ -29,13 +33,17 @@ const PRESET_OPTIONS: ReadonlyArray<{ id: BackdropPresetId; label: string }> = [
   { id: "starfield", label: "Starfield" },
 ];
 
-const FILTER_OPTIONS: ReadonlyArray<{ id: ImageFilterId; label: string }> = [
-  { id: "clean", label: "Clean" },
-  { id: "frosted", label: "Frosted" },
-  { id: "ink", label: "Ink" },
-  { id: "duotone", label: "Duotone" },
-  { id: "halftone", label: "Halftone" },
-  { id: "prism", label: "Prism" },
+const STACKABLE_FILTER_OPTIONS: ReadonlyArray<{
+  id: StackableFilterId;
+  label: string;
+  defaultStrength: number;
+}> = [
+  { id: "frosted", label: "Frosted", defaultStrength: 0.55 },
+  { id: "ink", label: "Ink", defaultStrength: 0.7 },
+  { id: "duotone", label: "Duotone", defaultStrength: 0.75 },
+  { id: "halftone", label: "Halftone", defaultStrength: 0.7 },
+  { id: "prism", label: "Prism", defaultStrength: 0.5 },
+  { id: "crt", label: "CRT", defaultStrength: 0.6 },
 ];
 
 export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
@@ -139,7 +147,7 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
         </div>
       )}
 
-      {/* Custom Image Picker, Filters & Dim */}
+      {/* Custom Image Picker, Stackable Filters & Dim */}
       {value.mode === "image" && (
         <div className="space-y-2.5">
           {/* Action Header */}
@@ -253,54 +261,39 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
             </div>
           )}
 
-          {/* 2x3 Style / Filter Grid */}
+          {/* 2x3 Stackable Style Filters (6 Scrub-Fill Pills) */}
           <div className="space-y-1">
-            <span className="text-[11px] font-medium text-zinc-400">
-              Style Filter
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-zinc-400">
+                Style Filters
+              </span>
+              <span className="text-[10px] text-zinc-500">
+                Click · Drag
+              </span>
+            </div>
             <div className="grid grid-cols-3 gap-1">
-              {FILTER_OPTIONS.map((f) => {
-                const active = value.filter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => onChange({ ...value, filter: f.id })}
-                    className={`h-7 px-1.5 rounded-lg text-[10.5px] font-medium cursor-pointer transition-all liquid-glass-segment truncate ${
-                      active
-                        ? "liquid-glass-segment-active text-zinc-100"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
+              {STACKABLE_FILTER_OPTIONS.map((f) => (
+                <ScrubPill
+                  key={f.id}
+                  label={f.label}
+                  value={value.filters[f.id]}
+                  defaultActiveValue={f.defaultStrength}
+                  onChange={(nextStrength, { isDragging }) =>
+                    onChange(
+                      {
+                        ...value,
+                        filters: {
+                          ...value.filters,
+                          [f.id]: nextStrength,
+                        },
+                      },
+                      { debounce: isDragging }
+                    )
+                  }
+                />
+              ))}
             </div>
           </div>
-
-          {/* Filter Strength Slider (hidden for Clean) */}
-          {value.filter !== "clean" && (
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-zinc-400">
-                  Filter Strength
-                </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-zinc-300">
-                  {Math.round(Math.max(0.15, value.filterStrength) * 100)}%
-                </span>
-              </div>
-              <Slider
-                min={0.15}
-                max={1}
-                step={0.05}
-                value={[Math.max(0.15, value.filterStrength)]}
-                onValueChange={([filterStrength]) =>
-                  onChange({ ...value, filterStrength })
-                }
-              />
-            </div>
-          )}
 
           {/* Backdrop Dim Slider */}
           <div className="space-y-1.5 pt-0.5">
@@ -317,7 +310,9 @@ export const BackgroundPicker: React.FC<BackgroundPickerProps> = ({
               max={0.85}
               step={0.05}
               value={[value.dim]}
-              onValueChange={([dim]) => onChange({ ...value, dim })}
+              onValueChange={([dim]) =>
+                onChange({ ...value, dim }, { debounce: true })
+              }
             />
           </div>
         </div>

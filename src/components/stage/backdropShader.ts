@@ -1,19 +1,10 @@
 import * as THREE from "three";
-import type { BackdropPresetId, ImageFilterId } from "@/types/backdrop";
+import type { BackdropPresetId } from "@/types/backdrop";
 
 export const BACKDROP_PRESET_INDEX: Record<BackdropPresetId, number> = {
   aurora: 0,
   "liquid-silk": 1,
   starfield: 2,
-};
-
-export const IMAGE_FILTER_INDEX: Record<ImageFilterId, number> = {
-  clean: 0,
-  frosted: 1,
-  ink: 2,
-  duotone: 3,
-  halftone: 4,
-  prism: 5,
 };
 
 const BACKDROP_VERTEX_SHADER = /* glsl */ `
@@ -179,12 +170,15 @@ void main() {
 
 const IMAGE_BACKDROP_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uTex;
-uniform sampler2D uKeyEnergyTex;
 uniform float uHasTex;
 uniform float uStageAspect;
 uniform float uImageAspect;
-uniform int uFilter;
-uniform float uFilterStrength;
+uniform float uFrosted;
+uniform float uInk;
+uniform float uDuotone;
+uniform float uHalftone;
+uniform float uPrism;
+uniform float uCrt;
 uniform float uReactive;
 uniform float uDim;
 uniform vec3 uBgColor;
@@ -203,15 +197,18 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
-vec2 coverUv(vec2 uv, float stageAsp, float imgAsp) {
+vec2 coverUv(vec2 uv, float stageAsp, float imgAsp, float breath) {
   vec2 centered = uv - 0.5;
   if (stageAsp > imgAsp) {
     centered.y *= imgAsp / max(0.01, stageAsp);
   } else {
     centered.x *= stageAsp / max(0.01, imgAsp);
   }
-  // Subtle 1.8% bass-driven breathe zoom (never clips edges)
-  centered /= (1.0 + uBassEnergy * 0.018);
+  // Subtle full-range musical breathe zoom + tiny overscan margin for edge-safe parallax
+  float zoom = 1.008 + breath * 0.024;
+  centered /= zoom;
+  // Ultra-subtle play-center horizontal parallax sway toward active playing region
+  centered.x += (uCenterX - 0.5) * 0.008 * uReactive;
   return centered + 0.5;
 }
 
@@ -222,101 +219,118 @@ void main() {
     return;
   }
 
-  vec2 uv = clamp(coverUv(vUv, uStageAspect, uImageAspect), 0.001, 0.999);
-  vec4 keyHit = texture2D(uKeyEnergyTex, vec2(vUv.x, 0.5));
-  float keyReveal = keyHit.a * pow(1.0 - vUv.y, 3.8) * uReactive;
-  float frostReveal = keyHit.a * pow(1.0 - vUv.y, 1.55) * uReactive;
-  float strength = clamp(uFilterStrength, 0.0, 1.0);
+  float breath = (uEnergy * 0.70 + uBassEnergy * 0.30) * uReactive;
+  vec2 uv = clamp(coverUv(vUv, uStageAspect, uImageAspect, breath), 0.001, 0.999);
   vec3 handAccent = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
+  vec3 lumaW = vec3(0.299, 0.587, 0.114);
   vec3 art = texture2D(uTex, uv).rgb;
-  vec3 cleanCol = art + mix(art * 0.35 + 0.08, keyHit.rgb * 0.32, 0.55) * keyReveal;
-  vec3 col = cleanCol;
+  vec3 col = art;
 
-  if (uFilter == 1 && strength > 0.001) {
-    // Frosted: smooth 8-tap ring blur scaled from 0 -> heavy frosted glass, clearing locally on play
-    float clearMask = clamp(frostReveal * 1.15, 0.0, 0.92);
-    float ringRadius = 0.014 * strength * (1.0 - clearMask * 0.78);
-    float maxLod = 2.25 * strength;
-    float lod = mix(maxLod, maxLod * 0.65, clearMask);
-    vec3 blurred = texture2D(uTex, uv, lod).rgb * 0.24;
-    float wRing = 0.76 / 8.0;
-    for (int i = 0; i < 8; i++) {
-      float ang = float(i) * 0.78539816;
-      vec2 off = vec2(cos(ang), sin(ang) * uStageAspect) * ringRadius;
-      blurred += texture2D(uTex, clamp(uv + off, 0.001, 0.999), lod).rgb * wRing;
+  // Pure static art-direction filter pipeline (zero competing per-filter reactivity)
+  float activeSum = uFrosted + uInk + uDuotone + uHalftone + uPrism + uCrt;
+  if (activeSum > 0.001) {
+    float baseLod = 0.0;
+    vec3 centerRef = art;
+
+    // Stage 1 — Frosted (8-tap mip-filtered ring blur)
+    if (uFrosted > 0.001) {
+      float ringRadius = 0.014 * uFrosted;
+      float lod = 2.25 * uFrosted;
+      baseLod = lod;
+      centerRef = texture2D(uTex, uv, lod).rgb;
+      vec3 blurred = centerRef * 0.24;
+      float wRing = 0.76 / 8.0;
+      for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.78539816;
+        vec2 off = vec2(cos(ang), sin(ang) * uStageAspect) * ringRadius;
+        blurred += texture2D(uTex, clamp(uv + off, 0.001, 0.999), lod).rgb * wRing;
+      }
+      float frost = (hash21(gl_FragCoord.xy) - 0.5) * (0.018 * uFrosted);
+      vec3 frostedCol = clamp(blurred + frost, 0.0, 1.0);
+      col = mix(col, frostedCol, smoothstep(0.0, 0.08, uFrosted));
     }
-    col = mix(blurred, art, clearMask * 0.88);
-    float frost = (hash21(gl_FragCoord.xy) - 0.5) * (0.018 * strength) * (1.0 - clearMask * 0.75);
-    col = clamp(col + frost, 0.0, 1.0);
-    col = mix(cleanCol, col, smoothstep(0.0, 0.08, strength));
-  } else if (uFilter == 2 && strength > 0.001) {
-    // Ink (Glowing Line-Art): 4-tap mip-filtered contour detection tinted in theme colors
-    float reactEnergy = uEnergy * uReactive;
-    vec2 stepUv = vec2(0.0022, 0.0022 * uStageAspect);
-    float edgeLod = 0.75;
-    vec3 cL = texture2D(uTex, clamp(uv - vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
-    vec3 cR = texture2D(uTex, clamp(uv + vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
-    vec3 cD = texture2D(uTex, clamp(uv - vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
-    vec3 cU = texture2D(uTex, clamp(uv + vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
-    vec3 lumaW = vec3(0.299, 0.587, 0.114);
-    float gx = dot(cR, lumaW) - dot(cL, lumaW);
-    float gy = dot(cU, lumaW) - dot(cD, lumaW);
-    float edge = length(vec2(gx, gy));
-    float ink = smoothstep(0.055, 0.26, edge);
-    vec3 darkPaper = mix(uBgColor * 1.15, art * 0.42, 0.48);
-    vec3 strokeCol = mix(handAccent, mix(art, vec3(1.0), 0.35), 0.35);
-    vec3 inked = darkPaper + strokeCol * ink * (0.95 + reactEnergy * 0.28);
-    inked += keyHit.rgb * keyReveal * (0.18 + ink * 0.65);
-    col = clamp(mix(art, inked, strength), 0.0, 1.0);
-  } else if (uFilter == 3 && strength > 0.001) {
-    // Duotone: theme-synced split-tone wash; played keys paint original color back in
-    float lum = dot(art, vec3(0.299, 0.587, 0.114));
-    float curved = smoothstep(0.04, 0.96, pow(clamp(lum, 0.0, 1.0), 0.92));
-    vec3 shadowCol = mix(uBgColor * 0.85, uLeftColor * 0.32, 0.45);
-    vec3 midCol = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
-    vec3 hiCol = mix(uRightColor, vec3(0.96, 0.98, 1.0), 0.62);
-    vec3 duo = curved < 0.5
-      ? mix(shadowCol, midCol, curved * 2.0)
-      : mix(midCol, hiCol, (curved - 0.5) * 2.0);
-    float colorReveal = clamp(keyReveal * 0.95, 0.0, 0.85);
-    vec3 styled = mix(duo, art, colorReveal * 0.72);
-    col = mix(art, styled, 0.88 * strength);
-    col += keyHit.rgb * keyReveal * (0.14 * strength);
-    col = clamp(col, 0.0, 1.0);
-  } else if (uFilter == 4 && strength > 0.001) {
-    // Halftone: stylized dot-matrix print with localized per-key dot bloom & hand-color shimmer
-    vec3 soft = texture2D(uTex, uv, 1.4 * strength).rgb;
-    float lum = dot(soft, vec3(0.299, 0.587, 0.114));
-    vec2 grid = vUv * vec2(78.0 * uStageAspect, 78.0);
-    vec2 cell = fract(grid) - 0.5;
-    float reactEnergy = uEnergy * uReactive;
-    float baseRadius = sqrt(clamp(lum, 0.0, 1.0)) * (0.50 + reactEnergy * 0.06);
-    float radius = clamp(baseRadius + keyReveal * 0.24, 0.05, 0.64);
-    float dotMask = smoothstep(radius + 0.06, radius - 0.06, length(cell));
-    vec3 litDot = mix(soft * 1.15, mix(soft * 1.25, keyHit.rgb * 1.15, 0.45), clamp(keyReveal * 0.9, 0.0, 1.0));
-    vec3 printed = mix(soft * 0.38, litDot, dotMask);
-    col = mix(soft, printed, 0.85 * strength);
-  } else if (uFilter == 5 && strength > 0.001) {
-    // Prism: subtle radial optical chromatic aberration with bass + per-key dispersion (no scanlines)
-    vec2 fromCenter = uv - 0.5;
-    float edge = length(fromCenter);
-    vec2 radialDir = edge > 0.0001 ? (fromCenter / edge) : vec2(1.0, 0.0);
-    float reactBass = uBassEnergy * uReactive;
-    float baseShift = (0.0018 + reactBass * 0.0055) * strength * (0.35 + edge * 1.35);
-    float keyShift = keyReveal * 0.0045 * strength;
-    vec2 splitVec = radialDir * baseShift + vec2(0.0, keyShift);
-    float r = texture2D(uTex, clamp(uv + splitVec, 0.001, 0.999)).r;
-    float g = art.g;
-    float b = texture2D(uTex, clamp(uv - splitVec, 0.001, 0.999)).b;
-    col = vec3(r, g, b);
-    col += mix(handAccent, keyHit.rgb, 0.6) * keyReveal * (0.14 * strength);
-    col = clamp(col, 0.0, 1.0);
+
+    // Stage 2 — Duotone (0 extra taps; theme-synced split-tone wash)
+    if (uDuotone > 0.001) {
+      float lum = dot(col, lumaW);
+      float curved = smoothstep(0.04, 0.96, pow(clamp(lum, 0.0, 1.0), 0.92));
+      vec3 shadowCol = mix(uBgColor * 0.85, uLeftColor * 0.32, 0.45);
+      vec3 midCol = mix(uLeftColor, uRightColor, smoothstep(0.15, 0.85, vUv.x));
+      vec3 hiCol = mix(uRightColor, vec3(0.96, 0.98, 1.0), 0.62);
+      vec3 duo = curved < 0.5
+        ? mix(shadowCol, midCol, curved * 2.0)
+        : mix(midCol, hiCol, (curved - 0.5) * 2.0);
+      col = clamp(mix(col, duo, 0.88 * uDuotone), 0.0, 1.0);
+    }
+
+    // Stage 3 — Prism (radial optical chromatic split; delta-preserves Frosted blur and Duotone wash)
+    if (uPrism > 0.001) {
+      vec2 fromCenter = uv - 0.5;
+      float edge = length(fromCenter);
+      vec2 radialDir = edge > 0.0001 ? (fromCenter / edge) : vec2(1.0, 0.0);
+      vec2 splitVec = radialDir * (0.0032 * uPrism * (0.35 + edge * 1.35));
+      float r = texture2D(uTex, clamp(uv + splitVec, 0.001, 0.999), baseLod).r;
+      float b = texture2D(uTex, clamp(uv - splitVec, 0.001, 0.999), baseLod).b;
+      col = clamp(col + vec3(r - centerRef.r, 0.0, b - centerRef.b), 0.0, 1.0);
+    }
+
+    // Stage 4 — Ink (4-tap mip-filtered contour detection composited over Frosted/Duotone/Prism)
+    if (uInk > 0.001) {
+      vec2 stepUv = vec2(0.0022, 0.0022 * uStageAspect);
+      float edgeLod = 0.75;
+      vec3 cL = texture2D(uTex, clamp(uv - vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
+      vec3 cR = texture2D(uTex, clamp(uv + vec2(stepUv.x, 0.0), 0.001, 0.999), edgeLod).rgb;
+      vec3 cD = texture2D(uTex, clamp(uv - vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
+      vec3 cU = texture2D(uTex, clamp(uv + vec2(0.0, stepUv.y), 0.001, 0.999), edgeLod).rgb;
+      float gx = dot(cR, lumaW) - dot(cL, lumaW);
+      float gy = dot(cU, lumaW) - dot(cD, lumaW);
+      float edge = length(vec2(gx, gy));
+      float ink = smoothstep(0.055, 0.26, edge);
+      vec3 darkPaper = mix(uBgColor * 1.15, col * 0.42, 0.48);
+      vec3 strokeCol = mix(handAccent, mix(col, vec3(1.0), 0.35), 0.35);
+      vec3 inked = darkPaper + strokeCol * ink * 0.98;
+      col = clamp(mix(col, inked, uInk), 0.0, 1.0);
+    }
+
+    // Stage 5 — Halftone (dot-matrix print screen; reuses col when stacked for 0 extra taps)
+    if (uHalftone > 0.001) {
+      bool hasPrior = (uFrosted + uDuotone + uPrism + uInk) > 0.001;
+      vec3 soft = hasPrior ? col : texture2D(uTex, uv, 1.4 * uHalftone).rgb;
+      float lum = dot(soft, lumaW);
+      vec2 grid = vUv * vec2(78.0 * uStageAspect, 78.0);
+      vec2 cell = fract(grid) - 0.5;
+      float radius = clamp(sqrt(clamp(lum, 0.0, 1.0)) * 0.52, 0.05, 0.62);
+      float dotMask = smoothstep(radius + 0.06, radius - 0.06, length(cell));
+      vec3 printed = mix(soft * 0.38, soft * 1.15, dotMask);
+      col = clamp(mix(soft, printed, 0.85 * uHalftone), 0.0, 1.0);
+    }
+
+    // Stage 6 — CRT (0 extra taps; scanlines, subtle RGB aperture grille, calm slow hum & tube vignette)
+    if (uCrt > 0.001) {
+      float scanWave = 0.5 + 0.5 * sin(gl_FragCoord.y * 1.5707963);
+      float scanMask = mix(1.0, 0.58 + 0.42 * scanWave, uCrt * 0.85);
+      float subX = mod(floor(gl_FragCoord.x), 3.0);
+      vec3 grille = vec3(
+        subX < 0.5 ? 1.06 : 0.96,
+        (subX >= 0.5 && subX < 1.5) ? 1.06 : 0.96,
+        subX >= 1.5 ? 1.06 : 0.96
+      );
+      float humPos = fract(vUv.y - uTime * 0.04);
+      float humBand = exp(-pow((humPos - 0.5) * 6.5, 2.0)) * 0.06;
+      vec2 crtP = (vUv - 0.5) * 2.0;
+      float tubeVig = clamp(1.0 - dot(crtP, crtP) * (0.22 * uCrt), 0.62, 1.0);
+      vec3 crtCol = col * scanMask * mix(vec3(1.0), grille, uCrt * 0.65) * tubeVig;
+      crtCol += (col * 0.45 + handAccent * 0.12) * humBand * uCrt;
+      col = clamp(crtCol, 0.0, 1.0);
+    }
   }
 
+  // Unified Reactive Atmosphere pass: wide, soft play-center exposure lift (zero per-key stripes)
+  float playFocus = exp(-pow((vUv.x - uCenterX) * 3.2, 2.0));
+  float globalLift = breath * (0.05 + 0.06 * playFocus);
+
   // Mandatory post-filter legibility pass: darken toward uBgColor so falling notes stay crisp
-  float effectiveFilterMix = uFilter == 0 ? 0.0 : smoothstep(0.0, 0.1, strength);
-  float localLift = mix(keyReveal * 0.08, uEnergy * 0.05, effectiveFilterMix);
-  float effectiveDim = clamp(uDim - localLift, 0.12, 0.90);
+  float effectiveDim = clamp(uDim - globalLift, 0.12, 0.90);
   vec3 finalCol = mix(col, uBgColor, effectiveDim);
   float vig = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
   finalCol = mix(uBgColor, finalCol, 0.65 + 0.35 * vig);
@@ -381,18 +395,55 @@ export function createProceduralBackdropMaterial(): THREE.ShaderMaterial {
   });
 }
 
-export function createImageBackdropMaterial(
+const KEY_RAYS_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uKeyEnergyTex;
+varying vec2 vUv;
+
+void main() {
+  vec4 keyHit = texture2D(uKeyEnergyTex, vec2(vUv.x, 0.5));
+  if (keyHit.a <= 0.002) discard;
+
+  // Steep, graceful falloff so rays dissolve softly within the lower ~30% of the stage
+  float shaft = pow(1.0 - vUv.y, 3.8) * 0.17;
+  float baseAnchor = exp(-vUv.y * 14.0) * 0.14;
+  float alpha = clamp((shaft + baseAnchor) * keyHit.a, 0.0, 0.34);
+  if (alpha <= 0.002) discard;
+
+  vec3 col = mix(keyHit.rgb, vec3(1.0), baseAnchor * 0.35);
+  gl_FragColor = vec4(col, alpha);
+  #include <colorspace_fragment>
+}
+`;
+
+export function createKeyRaysMaterial(
   keyEnergyTex?: THREE.Texture | null
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uTex: { value: null },
       uKeyEnergyTex: { value: keyEnergyTex ?? null },
+    },
+    vertexShader: BACKDROP_VERTEX_SHADER,
+    fragmentShader: KEY_RAYS_FRAGMENT_SHADER,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+export function createImageBackdropMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
       uHasTex: { value: 0 },
       uStageAspect: { value: 1.6 },
       uImageAspect: { value: 16 / 9 },
-      uFilter: { value: 0 },
-      uFilterStrength: { value: 0.75 },
+      uFrosted: { value: 0 },
+      uInk: { value: 0 },
+      uDuotone: { value: 0 },
+      uHalftone: { value: 0 },
+      uPrism: { value: 0 },
+      uCrt: { value: 0 },
       uReactive: { value: 1 },
       uDim: { value: 0.55 },
       uBgColor: { value: new THREE.Color("#080a10") },

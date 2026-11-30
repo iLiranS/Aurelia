@@ -625,7 +625,7 @@ export const AppearancePopover: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-black/40 border border-white/[0.08]">
                         {(
-                          ["stars", "sparks"] as readonly VfxLayer[]
+                          ["stars", "sparks", "rays"] as readonly VfxLayer[]
                         ).map((layer) => {
                           const isOn = displayGraphics.vfx[layer];
                           return (
@@ -689,18 +689,10 @@ export const AppearancePopover: React.FC = () => {
                     </span>
                     <BackgroundPicker
                       value={displayGraphics.backdrop}
-                      onChange={(next) => {
-                        const prev = displayGraphics.backdrop;
-                        const isSliderOnlyChange =
-                          (next.dim !== prev.dim ||
-                            next.filterStrength !== prev.filterStrength) &&
-                          next.mode === prev.mode &&
-                          next.presetId === prev.presetId &&
-                          next.imageFile === prev.imageFile &&
-                          next.filter === prev.filter;
+                      onChange={(next, meta) => {
                         patchGraphics(
                           { backdrop: next },
-                          { debounce: isSliderOnlyChange }
+                          { debounce: meta?.debounce }
                         );
                       }}
                     />

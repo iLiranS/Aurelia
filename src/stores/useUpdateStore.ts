@@ -57,7 +57,7 @@ export interface UpdateState {
   checkPostUpdateReleaseNotes: () => Promise<void>;
 }
 
-const FALLBACK_APP_VERSION = "0.1.5";
+const FALLBACK_APP_VERSION = "0.1.6";
 const LAST_SEEN_VERSION_SETTING_KEY = "last_seen_version_v1";
 const LAST_SEEN_VERSION_LOCAL_KEY = "aurelia:last_seen_version_v1";
 

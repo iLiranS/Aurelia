@@ -1,7 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { usePlaybackStore, cancelCountIn } from "@/stores/usePlaybackStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
-import { useThemeStore } from "@/stores/useThemeStore";
 import { playbackClock } from "@/engine/playbackClock";
 import { audioPause, audioPlay, audioSeek } from "@/services/tauriApi";
 
@@ -32,8 +31,7 @@ function getMeasureNumberAtSec(measureTimesSec: number[] | undefined, sec: numbe
 }
 
 interface DensityTick {
-  heightPct: number; // 18..100
-  hand: "left" | "right" | "neutral";
+  heightPct: number; // 16..100
   hasNotes: boolean;
 }
 
@@ -55,8 +53,6 @@ export const TimelineScrubber: React.FC = () => {
   const loopEndSec = usePlaybackStore((s) => s.loopEndSec);
   const setLoopPoints = usePlaybackStore((s) => s.setLoopPoints);
 
-  const leftHandColor = useThemeStore((s) => s.leftHandColor);
-  const rightHandColor = useThemeStore((s) => s.rightHandColor);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const isDraggingBarRef = useRef(false);
@@ -71,18 +67,16 @@ export const TimelineScrubber: React.FC = () => {
 
   const isExpanded = isHovered || activeDrag !== null;
 
-  // Compute crisp upward-growing ruler/density ticks (reference style)
+  // Compute active-hand note density ticks across the timeline
   const ticks = useMemo<DensityTick[]>(() => {
     if (!activeSong || activeSong.notes.length === 0 || durationSec <= 0) {
       return Array.from({ length: TICK_COUNT }, (_, i) => ({
         heightPct: i % 4 === 0 ? 45 : 22,
-        hand: "neutral",
         hasNotes: false,
       }));
     }
 
-    const leftCounts = new Float32Array(TICK_COUNT);
-    const rightCounts = new Float32Array(TICK_COUNT);
+    const counts = new Float32Array(TICK_COUNT);
 
     const trackDefaultMap = new Map<number, string>();
     for (const t of activeSong.tracks) {
@@ -100,7 +94,10 @@ export const TimelineScrubber: React.FC = () => {
       if (useSplitPoint) {
         hand = n.midi < splitPointMidi ? "left" : "right";
       } else {
-        const role = trackHands[n.trackIndex] ?? trackDefaultMap.get(n.trackIndex) ?? n.defaultHand;
+        const role =
+          trackHands[n.trackIndex] ??
+          trackDefaultMap.get(n.trackIndex) ??
+          n.defaultHand;
         if (role === "none") {
           hand = "none";
         } else if (role === "both") {
@@ -110,40 +107,44 @@ export const TimelineScrubber: React.FC = () => {
         }
       }
 
-      if (hand === "left") {
-        leftCounts[idx] += 1;
-      } else if (hand === "right") {
-        rightCounts[idx] += 1;
+      if (
+        (hand === "left" && leftHandActive) ||
+        (hand === "right" && rightHandActive)
+      ) {
+        counts[idx] += 1;
       }
     }
 
     let maxTotal = 1;
     for (let i = 0; i < TICK_COUNT; i++) {
-      const total = leftCounts[i] + rightCounts[i];
-      if (total > maxTotal) maxTotal = total;
+      if (counts[i] > maxTotal) maxTotal = counts[i];
     }
 
     const result: DensityTick[] = new Array(TICK_COUNT);
     for (let i = 0; i < TICK_COUNT; i++) {
-      const l = leftCounts[i];
-      const r = rightCounts[i];
-      const total = l + r;
+      const total = counts[i];
       if (total === 0) {
         result[i] = {
-          heightPct: i % 4 === 0 ? 32 : 18,
-          hand: "neutral",
+          heightPct: i % 4 === 0 ? 28 : 16,
           hasNotes: false,
         };
       } else {
         // Expressive contrast so phrase peaks stand out like studio ruler needles
         const norm = Math.pow(total / maxTotal, 0.72);
-        const heightPct = Math.round(26 + norm * 74);
-        const hand: "left" | "right" = r >= l ? "right" : "left";
-        result[i] = { heightPct, hand, hasNotes: true };
+        const heightPct = Math.round(24 + norm * 76);
+        result[i] = { heightPct, hasNotes: true };
       }
     }
     return result;
-  }, [activeSong, durationSec, trackHands, useSplitPoint, splitPointMidi]);
+  }, [
+    activeSong,
+    durationSec,
+    trackHands,
+    useSplitPoint,
+    splitPointMidi,
+    leftHandActive,
+    rightHandActive,
+  ]);
 
   const computePctFromClientX = (clientX: number): number => {
     if (!trackRef.current) return 0;
@@ -343,6 +344,7 @@ export const TimelineScrubber: React.FC = () => {
             >
               {ticks.map((tick, i) => {
                 const tickPct = ((i + 0.5) / TICK_COUNT) * 100;
+                const isPassed = tickPct <= progressPct;
                 const insideLoop =
                   loopEnabled &&
                   loopStartPct !== null &&
@@ -350,40 +352,28 @@ export const TimelineScrubber: React.FC = () => {
                   tickPct >= loopStartPct &&
                   tickPct <= loopEndPct;
 
-                const isHandActive =
-                  tick.hand === "left"
-                    ? leftHandActive
-                    : tick.hand === "right"
-                      ? rightHandActive
-                      : true;
-
-                const bgColor = !tick.hasNotes
-                  ? "rgba(255, 255, 255, 0.22)"
-                  : tick.hand === "left"
-                    ? leftHandColor
-                    : rightHandColor;
-
-                const opacity = !tick.hasNotes
-                  ? isExpanded
-                    ? 0.45
-                    : 0.28
-                  : !isHandActive
-                    ? 0.14
-                    : insideLoop
-                      ? 0.95
-                      : isExpanded
-                        ? 0.78
-                        : 0.48;
+                let barClass: string;
+                if (!tick.hasNotes) {
+                  barClass = isPassed
+                    ? isExpanded
+                      ? "bg-primary/30"
+                      : "bg-primary/20"
+                    : isExpanded
+                      ? "bg-white/15"
+                      : "bg-white/10";
+                } else if (insideLoop) {
+                  barClass = isPassed ? "bg-primary/90" : "bg-primary/55";
+                } else if (isPassed) {
+                  barClass = isExpanded ? "bg-primary/75" : "bg-primary/55";
+                } else {
+                  barClass = isExpanded ? "bg-white/30" : "bg-white/20";
+                }
 
                 return (
                   <span
                     key={i}
-                    className="w-[2px] rounded-t-full transition-opacity duration-150"
-                    style={{
-                      height: `${tick.heightPct}%`,
-                      backgroundColor: bgColor,
-                      opacity,
-                    }}
+                    className={`w-[2px] rounded-t-full transition-[height,background-color] duration-150 ${barClass}`}
+                    style={{ height: `${tick.heightPct}%` }}
                   />
                 );
               })}
@@ -406,15 +396,15 @@ export const TimelineScrubber: React.FC = () => {
 
             {/* Nested Bottom Sub-Layer: Accent-Themed Duration Progress Bar with bottom margin */}
             <div
-              className={`absolute left-0 right-0 bottom-[5px] rounded-full bg-white/[0.12] overflow-hidden pointer-events-none transition-[height] duration-150 ${
-                isExpanded ? "h-[3px]" : "h-[2.5px]"
+              className={`absolute left-0 right-0 bottom-[5px] rounded-full bg-white/[0.10] overflow-hidden pointer-events-none transition-[height] duration-150 ${
+                isExpanded ? "h-[2.5px]" : "h-[2px]"
               }`}
             >
               <div
-                className="h-full rounded-full bg-primary"
+                className="h-full rounded-full bg-primary/60"
                 style={{
                   width: `${progressPct}%`,
-                  boxShadow: "0 0 8px rgba(var(--theme-color-rgb, 245, 194, 107), 0.75)",
+                  boxShadow: "0 0 6px rgba(var(--theme-color-rgb, 245, 194, 107), 0.35)",
                 }}
               />
             </div>

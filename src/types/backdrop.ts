@@ -2,20 +2,21 @@ export type BackdropMode = "preset" | "image" | "minimal";
 
 export type BackdropPresetId = "aurora" | "liquid-silk" | "starfield";
 
-export type ImageFilterId =
-  | "clean"
+export type StackableFilterId =
   | "frosted"
   | "ink"
   | "duotone"
   | "halftone"
-  | "prism";
+  | "prism"
+  | "crt";
+
+export type ImageFilters = Record<StackableFilterId, number>;
 
 export interface StageBackdropConfig {
   mode: BackdropMode;
   presetId: BackdropPresetId;
   imageFile: string | null;
-  filter: ImageFilterId;
-  filterStrength: number;
+  filters: ImageFilters;
   dim: number;
 }
 
@@ -28,12 +29,20 @@ export interface BackgroundImageInfo {
   modifiedMs: number;
 }
 
+export const DEFAULT_IMAGE_FILTERS: ImageFilters = {
+  frosted: 0,
+  ink: 0,
+  duotone: 0,
+  halftone: 0,
+  prism: 0,
+  crt: 0,
+};
+
 export const DEFAULT_STAGE_BACKDROP: StageBackdropConfig = {
   mode: "preset",
   presetId: "aurora",
   imageFile: null,
-  filter: "clean",
-  filterStrength: 0.75,
+  filters: { ...DEFAULT_IMAGE_FILTERS },
   dim: 0.55,
 };
 
@@ -43,37 +52,43 @@ const VALID_PRESETS = new Set<BackdropPresetId>([
   "liquid-silk",
   "starfield",
 ]);
-const VALID_FILTERS = new Set<ImageFilterId>([
-  "clean",
-  "frosted",
-  "ink",
-  "duotone",
-  "halftone",
-  "prism",
-]);
-
-const LEGACY_FILTER_MIGRATION: Record<string, ImageFilterId> = {
-  reeded: "ink",
-  dream: "ink",
-  "night-film": "duotone",
-  "crt-split": "prism",
-};
 
 export function clampBackdropDim(raw: number): number {
   if (!Number.isFinite(raw)) return DEFAULT_STAGE_BACKDROP.dim;
   return Math.max(0.2, Math.min(0.85, raw));
 }
 
-export function clampFilterStrength(raw: number): number {
-  if (!Number.isFinite(raw)) return DEFAULT_STAGE_BACKDROP.filterStrength;
-  return Math.max(0.15, Math.min(1.0, raw));
+export function clampFilterAmount(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return 0;
+  const clamped = Math.max(0, Math.min(1, raw));
+  const rounded = Math.round(clamped * 100) / 100;
+  return rounded < 0.01 ? 0 : rounded;
+}
+
+export function normalizeImageFilters(
+  raw: Partial<ImageFilters> | null | undefined
+): ImageFilters {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_IMAGE_FILTERS };
+  }
+  return {
+    frosted: clampFilterAmount(raw.frosted),
+    ink: clampFilterAmount(raw.ink),
+    duotone: clampFilterAmount(raw.duotone),
+    halftone: clampFilterAmount(raw.halftone),
+    prism: clampFilterAmount(raw.prism),
+    crt: clampFilterAmount(raw.crt),
+  };
 }
 
 export function normalizeBackdropConfig(
   raw: Partial<StageBackdropConfig> | null | undefined
 ): StageBackdropConfig {
   if (!raw || typeof raw !== "object") {
-    return { ...DEFAULT_STAGE_BACKDROP };
+    return {
+      ...DEFAULT_STAGE_BACKDROP,
+      filters: { ...DEFAULT_IMAGE_FILTERS },
+    };
   }
 
   const mode =
@@ -84,25 +99,15 @@ export function normalizeBackdropConfig(
     raw.presetId && VALID_PRESETS.has(raw.presetId)
       ? raw.presetId
       : DEFAULT_STAGE_BACKDROP.presetId;
-  const rawFilter = raw.filter as string | undefined;
-  const filter: ImageFilterId =
-    rawFilter && VALID_FILTERS.has(rawFilter as ImageFilterId)
-      ? (rawFilter as ImageFilterId)
-      : rawFilter && rawFilter in LEGACY_FILTER_MIGRATION
-      ? LEGACY_FILTER_MIGRATION[rawFilter]
-      : DEFAULT_STAGE_BACKDROP.filter;
   const imageFile =
     typeof raw.imageFile === "string" && raw.imageFile.trim().length > 0
       ? raw.imageFile.trim()
       : null;
-  const filterStrength =
-    typeof raw.filterStrength === "number"
-      ? clampFilterStrength(raw.filterStrength)
-      : DEFAULT_STAGE_BACKDROP.filterStrength;
+  const filters = normalizeImageFilters(raw.filters);
   const dim =
     typeof raw.dim === "number"
       ? clampBackdropDim(raw.dim)
       : DEFAULT_STAGE_BACKDROP.dim;
 
-  return { mode, presetId, imageFile, filter, filterStrength, dim };
+  return { mode, presetId, imageFile, filters, dim };
 }

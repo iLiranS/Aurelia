@@ -1,12 +1,12 @@
 [
   {
-    "version": "0.1.5",
+    "version": "0.1.6",
     "date": "2026-11-30",
-    "summary": "Refined top bar & transport dock UI, customizable falling-note styles, and smoother stage rendering.",
+    "summary": "Stackable backdrop filters with CRT mode, new Rays note particles, and a cleaner top bar progress scrubber.",
     "highlights": [
-      "🎨 New falling-note style options in Appearance settings, plus a unified rounded-pill design across the top bar and HUD popovers.",
-      "🎹 Redesigned transport dock and timeline scrubber with direct Metronome and Study Mode toggles right at your fingertips.",
-      "⚡ Smoother piano stage rendering performance and cleaner measure-line visuals."
+      "📺 Stackable background image filters with individual strength sliders and a brand-new CRT effect.",
+      "✨ New \"Rays\" particle effect for active notes on the stage.",
+      "🎛️ Refined top bar timeline scrubber for smoother progress feedback."
     ]
   }
 ]

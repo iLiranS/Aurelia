@@ -146,7 +146,10 @@ function cloneGraphicsConfig(config: GraphicsConfig): GraphicsConfig {
   return {
     ...config,
     vfx: { ...config.vfx },
-    backdrop: { ...config.backdrop },
+    backdrop: {
+      ...config.backdrop,
+      filters: { ...config.backdrop.filters },
+    },
   };
 }
 
@@ -158,8 +161,17 @@ function mergeGraphicsConfig(
     ? { ...base.vfx, ...patch.vfx }
     : { ...base.vfx };
   const nextBackdrop: StageBackdropConfig = patch.backdrop
-    ? normalizeBackdropConfig({ ...base.backdrop, ...patch.backdrop })
-    : { ...base.backdrop };
+    ? normalizeBackdropConfig({
+        ...base.backdrop,
+        ...patch.backdrop,
+        filters: patch.backdrop.filters
+          ? { ...base.backdrop.filters, ...patch.backdrop.filters }
+          : { ...base.backdrop.filters },
+      })
+    : {
+        ...base.backdrop,
+        filters: { ...base.backdrop.filters },
+      };
 
   return {
     ...base,
@@ -180,7 +192,7 @@ function computeEffectiveFields(
     bgColor: preset?.bgColor ?? "#080a10",
     rightHandColor: active.rightHandColor,
     leftHandColor: active.leftHandColor,
-    particlesEnabled: active.vfx.stars || active.vfx.sparks,
+    particlesEnabled: active.vfx.stars || active.vfx.sparks || active.vfx.rays,
     vfx: active.vfx,
     noteGlowEnabled: active.noteGlowEnabled,
     noteStyle: active.noteStyle,
@@ -221,7 +233,7 @@ function persistAppearanceDebounced(state: ThemeState) {
         presetId: g.presetId,
         rightHandColor: g.rightHandColor,
         leftHandColor: g.leftHandColor,
-        particlesEnabled: g.vfx.stars || g.vfx.sparks,
+        particlesEnabled: g.vfx.stars || g.vfx.sparks || g.vfx.rays,
         vfx: g.vfx,
         noteGlowEnabled: g.noteGlowEnabled,
         noteStyle: g.noteStyle,
@@ -473,10 +485,10 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   setParticlesEnabled: (particlesEnabled) => {
     const prev = get().globalGraphics.vfx;
     const nextVfx: VfxToggles = particlesEnabled
-      ? prev.stars || prev.sparks
+      ? prev.stars || prev.sparks || prev.rays
         ? prev
-        : { stars: true, sparks: true }
-      : { stars: false, sparks: false };
+        : { stars: true, sparks: true, rays: false }
+      : { stars: false, sparks: false, rays: false };
     get().updateGlobalGraphics({ vfx: nextVfx });
   },
 
@@ -605,22 +617,23 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
           nextVfx = {
             stars: Boolean(rawVfx.stars ?? rawVfx.petals ?? rawVfx.embers),
             sparks: Boolean(rawVfx.sparks),
+            rays: Boolean(rawVfx.rays),
           };
         } else if (typeof parsed.vfxPreset === "string") {
           if (parsed.vfxPreset === "embers") {
-            nextVfx = { stars: true, sparks: true };
+            nextVfx = { stars: true, sparks: true, rays: false };
           } else if (parsed.vfxPreset === "sparks") {
-            nextVfx = { stars: false, sparks: true };
+            nextVfx = { stars: false, sparks: true, rays: false };
           } else if (
             parsed.vfxPreset === "smoke" ||
             parsed.vfxPreset === "mist"
           ) {
-            nextVfx = { stars: true, sparks: false };
+            nextVfx = { stars: true, sparks: false, rays: false };
           } else if (parsed.vfxPreset === "off") {
-            nextVfx = { stars: false, sparks: false };
+            nextVfx = { stars: false, sparks: false, rays: false };
           }
         } else if (parsed.particlesEnabled === false) {
-          nextVfx = { stars: false, sparks: false };
+          nextVfx = { stars: false, sparks: false, rays: false };
         }
 
         const nextGlobalBackdrop = parsed.globalBackdrop
